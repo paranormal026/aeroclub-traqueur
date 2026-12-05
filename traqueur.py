@@ -60,7 +60,7 @@ BASE_URL = "https://aeroclubmanager.fr/msfs"
 # Tests automatiques uniquement (GitHub Actions) : faux site local sur 127.0.0.1, jamais une autre adresse
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("ACM_TRAQUEUR_URL_TEST", "")):
     BASE_URL = os.environ["ACM_TRAQUEUR_URL_TEST"]
-VERSION_ACTUELLE = 30
+VERSION_ACTUELLE = 31
 DOSSIER_TRAQUEUR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(DOSSIER_TRAQUEUR, 'config.json')
 PAGE_INSTALLATION = "https://aeroclubmanager.fr/msfs/installer.php"
@@ -1195,6 +1195,30 @@ def installer_avions_acm():
 
 
 lancer_installation("avions", installer_avions_acm, "des avions ACM 400 / ACM 500")
+
+
+# v31 (05/12/2026) : décors par secteurs (scène fixe) choisis par le pilote dans la tablette (Vie au sol > Décors) : téléchargés
+# (reprise après coupure, empreinte vérifiée), installés dans Community, secteurs décochés rangés à côté (récupérables 14 jours),
+# marge disque gardée ; tout se fait dans un fil à part (acm_secteurs.py), JAMAIS pendant que le simulateur tourne ; place libre
+# et état renvoyés au site toutes les 10 min. Simulateur 2024 seulement (les décors sont faits pour lui).
+import acm_secteurs
+
+
+def community_secteurs():
+    for d in acm_secteurs.dossiers_2024(dossiers_msfs(charger_config())):
+        c = dossier_community(d)
+        if c:
+            return c
+    return None
+
+
+if getattr(sys, 'frozen', False):
+    try:
+        SECTEURS = acm_secteurs.Secteurs(BASE_URL, API_TOKEN, requests, journal, msfs_ouvert, community_secteurs, DOSSIER_TRAQUEUR,
+                                         version_traqueur=VERSION_ACTUELLE)
+        SECTEURS.demarrer()
+    except Exception as _e_sect:
+        journal(f"⚠️ Décors par secteurs indisponibles ({_e_sect}). Le traqueur fonctionne normalement.")
 
 
 DOSSIER_SOL = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), 'services_sol')

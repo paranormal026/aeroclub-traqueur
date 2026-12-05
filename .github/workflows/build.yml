@@ -65,6 +65,9 @@ jobs:
       - name: Tests v30 (AeroClubManager Panneaux lance par le traqueur seulement si un panneau est branche, jamais en double ni avec le logiciel d'origine)
         run: python tests/test_v30.py
 
+      - name: Tests v31 (decors par secteurs - telechargement avec reprise et empreinte, simulateur ferme seulement, secteurs decoches ranges, marge disque, desinstalleur)
+        run: python tests/test_v31.py
+
       - name: Build veilleur
         run: pyinstaller --onefile --noconsole --runtime-tmpdir "%LOCALAPPDATA%\AeroClubManager\runtime" --name acm_veilleur --icon installateur/acm.ico --add-data "voix_veilleur;voix_veilleur" --add-binary "SimConnect.dll;." acm_veilleur.py
 

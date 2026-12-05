@@ -761,6 +761,13 @@ def desinstaller(dossier_app, chemin_exe, journal=_dire):
         except Exception as e:
             bilan["paquets_echec"].append(cible)
             journal(f"Impossible de retirer {cible} ({e}) : fermez le simulateur puis supprimez-le à la main.")
+    # v31 (05/12/2026) : décors par secteurs installés par ce traqueur (liste secteurs_etat.json, repère vérifié) et dossier
+    # AeroClubManager-secteurs (décors rangés, téléchargements) ; les paquets posés à la main restent
+    try:
+        import acm_secteurs
+        bilan["secteurs"] = acm_secteurs.desinstaller(dossier_app, journal)
+    except Exception as e:
+        journal(f"Décors par secteurs non retirés ({e})")
     dossiers = []
     for d in cfg.get("dossiers_msfs", []) if isinstance(cfg.get("dossiers_msfs"), list) else []:
         retenu, _raison = dossier_msfs_retenu(d)
