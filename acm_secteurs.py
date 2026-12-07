@@ -15,6 +15,14 @@ Le pilote coche des secteurs dans la tablette (Vie au sol > Decors) ; le site ga
      (le .part reste, la reprise se fait a sa fermeture) ;
   6. renvoie au site l'etat du PC (secteurs_etat : place libre, paquets installes et ranges, progression, erreurs), aussi
      pendant que le simulateur tourne (lecture seule), toutes les 10 minutes et a chaque changement.
+
+v32 (07/12/2026) : DECORS DE SAISON. Si le plan du site annonce « saison » (calendrier mois -> variante, et un paquet par variante :
+aeroclubmanager-scene-saison-<variante>) et « modeles_saisons » (bibliotheque SANS les modeles saisonniers), le traqueur installe
+cette bibliotheque et LE paquet de la saison du mois en cours (mois du PC), simulateur ferme ; au changement de saison il pose le
+nouveau puis range l'ancien. Un modele saisonnier n'est defini qu'a un seul endroit : jamais deux paquets de saison installes, jamais
+un paquet de saison avec la bibliotheque complete (plan sans saison : la bibliotheque complete « modeles » est reposee, puis le paquet
+de saison range). Ordre : saison d'abord, bibliotheque ensuite (un instant de doublon vaut mieux que des arbres absents) ; si la
+saison echoue, la bibliotheque et les secteurs attendent.
 """
 import hashlib
 import json
@@ -30,6 +38,8 @@ PAQUET_MODELES = "aeroclubmanager-scene-modeles"
 RE_PAQUET = re.compile(r"^aeroclubmanager-scene-[A-Za-z0-9][A-Za-z0-9-]{0,90}$")
 RE_RANGE = re.compile(r"^(\d{9,11})_(aeroclubmanager-scene-[A-Za-z0-9][A-Za-z0-9-]{0,90})$")
 RE_CODE = re.compile(r"^[A-Za-z0-9]{1,8}(-[A-Za-z0-9]{1,12}){0,2}$")
+PREFIXE_SAISON = "aeroclubmanager-scene-saison-"            # v32 : un paquet par saison, un seul installe a la fois
+RE_SAISON = re.compile(r"^aeroclubmanager-scene-saison-([a-z]{3,12})$")
 NOM_RACINE = "AeroClubManager-secteurs"     # a cote de Community (meme disque : installation par simple renommage)
 NOM_A_LA_MAIN = "_a_la_main"                # paquets poses a la main, mis de cote : jamais effaces par le traqueur
 FICHIER_ETAT = "secteurs_etat.json"         # dans le dossier du traqueur (lu aussi par le desinstalleur)
@@ -45,6 +55,33 @@ RAPPORT_S = 600                 # etat renvoye au moins toutes les 10 min
 RAPPORT_PROGRES_S = 30          # pendant un telechargement
 NON_AUTORISE_S = 3600           # compte sans les decors (ou site sans la fonction) : on redemande toutes les heures
 VERIF_SIMU_S = 5                # simulateur verifie toutes les 5 s pendant un telechargement
+
+
+def est_saison(paquet):
+    return bool(RE_SAISON.match(str(paquet or "")))
+
+
+def _entree_ok(g):
+    try:
+        return (RE_PAQUET.match(str(g.get("paquet") or "")) is not None and int(g.get("version") or 0) > 0
+                and re.match(r"^[0-9a-f]{64}$", str(g.get("sha256") or "")) is not None and int(g.get("taille_zip") or 0) > 0)
+    except Exception:
+        return False
+
+
+def modeles_et_saison(plan, mois):
+    """v32 : (bibliotheque a installer, paquet de saison ou None). Saison seulement si le plan l'annonce en entier et sans faute
+    (calendrier, variante du mois, paquet au bon nom, bibliotheque sans les modeles saisonniers) ; sinon la bibliotheque complete."""
+    m = plan.get("modeles") if isinstance(plan.get("modeles"), dict) else None
+    s, ms = plan.get("saison"), plan.get("modeles_saisons")
+    if not isinstance(s, dict) or not isinstance(ms, dict) or ms.get("paquet") != PAQUET_MODELES or not _entree_ok(ms):
+        return m, None
+    cal = s.get("calendrier") if isinstance(s.get("calendrier"), dict) else {}
+    v = str(cal.get(str(int(mois))) or "")
+    g = (s.get("variantes") or {}).get(v) if isinstance(s.get("variantes"), dict) else None
+    if not v or not isinstance(g, dict) or g.get("paquet") != PREFIXE_SAISON + v or not est_saison(g["paquet"]) or not _entree_ok(g):
+        return m, None
+    return ms, dict(g, nom="décors de saison (%s)" % v, variante=v)
 
 
 class Interrompu(Exception):
@@ -388,7 +425,8 @@ class Secteurs:
         etat = {"version_traqueur": self.version_traqueur, "msfs_ouvert": self._ouvert, "community_ok": ok,
                 "disque": {"libre": None, "total": None, "marge": int(self._marge())}, "installes": [], "ranges": [],
                 "progres": self.progres, "action": self.action[:200], "erreurs": [str(x)[:240] for x in self.erreurs[:6]],
-                "rev_appliquee": int(e.get("rev_appliquee") or 0), "liberer_fait": int(e.get("liberer_fait") or 0)}
+                "rev_appliquee": int(e.get("rev_appliquee") or 0), "liberer_fait": int(e.get("liberer_fait") or 0),
+                "saison": (self.modeles_et_saison(self.plan)[1] or {}).get("variante") if self.plan else None}
         if ok:
             etat["disque"]["libre"], etat["disque"]["total"] = self.disque(com)
             for p, i in sorted(self.inventaire(com, e).items()):
@@ -599,7 +637,10 @@ class Secteurs:
             z.extractall(ext)
         src = os.path.join(ext, paquet)
         info = lire_paquet(src)
-        if paquet != PAQUET_MODELES:
+        if est_saison(paquet):
+            if not info["repere"] or info["version"] != version or not str(info["code"] or "").startswith("saison-"):
+                raise ErreurSecteur("repère acm_secteur.json du paquet de saison absent ou d'une autre version")
+        elif paquet != PAQUET_MODELES:
             if not info["repere"] or info["version"] != version:
                 raise ErreurSecteur("repère acm_secteur.json absent ou d'une autre version")
             if not os.path.isfile(os.path.join(src, "MENTIONS_OSM.txt")):
@@ -709,10 +750,19 @@ class Secteurs:
                     t.append(("purger", r["paquet"]))
                     break
         for p, i in inv.items():
-            if p == PAQUET_MODELES or not i["gere"] or p in garder or (i["code"] and i["code"] in inconnus):
+            if p == PAQUET_MODELES or est_saison(p) or not i["gere"] or p in garder or (i["code"] and i["code"] in inconnus):
                 continue
             t.append(("ranger", p))
-        m = plan.get("modeles")
+        m, gs = self.modeles_et_saison(plan)
+        # v32 : paquet de la saison du mois (pose AVANT la bibliotheque sans saisonniers) ; tout autre paquet de saison du systeme
+        # est range APRES (« ranger_saison ») : jamais deux definitions du meme modele une fois le travail fini
+        if garder and gs:
+            si = inv.get(gs["paquet"])
+            if not si or si["version"] != int(gs["version"]) or not si["complet"]:
+                t.append(("poser", gs["paquet"]))
+        for p, i in inv.items():
+            if est_saison(p) and i["gere"] and not (garder and gs and p == gs["paquet"]) and (garder or not inconnus):
+                t.append(("ranger_saison", p))
         if garder and isinstance(m, dict) and m.get("paquet") == PAQUET_MODELES:
             mi = inv.get(PAQUET_MODELES)
             if not mi or mi["version"] != int(m.get("version") or 0) or not mi["complet"]:
@@ -724,6 +774,9 @@ class Secteurs:
             if not i or i["version"] != int(g.get("version") or 0) or not i["complet"]:
                 t.append(("poser", p))
         return t
+
+    def modeles_et_saison(self, plan):
+        return modeles_et_saison(plan or {}, time.localtime(self.horloge()).tm_mon)
 
     def appliquer(self, plan):
         """Applique le plan, simulateur ferme. True : PC conforme ; False : erreurs (nouvel essai plus tard) ;
@@ -744,9 +797,11 @@ class Secteurs:
                 self.sauver_etat(e)
                 garder = [g for g in plan.get("garder") or [] if RE_PAQUET.match(str(g.get("paquet") or "")) and g["paquet"] != PAQUET_MODELES]
                 voulus = set((g["paquet"], int(g["version"])) for g in garder)
-                m = plan.get("modeles") if isinstance(plan.get("modeles"), dict) else None
+                m, gs = self.modeles_et_saison(plan)
                 if m:
                     voulus.add((PAQUET_MODELES, int(m.get("version") or 0)))
+                if gs:
+                    voulus.add((gs["paquet"], int(gs["version"])))
                 self.nettoyer_travail(racine, voulus)
                 self.reparer_incomplets(com, racine, e)
                 # 1. « Liberer la place » demande dans la tablette : tous les decors ranges effaces
@@ -769,7 +824,9 @@ class Secteurs:
                 par_paquet = dict((g["paquet"], g) for g in garder)
                 if m:
                     par_paquet[PAQUET_MODELES] = dict(m, nom="bibliothèque de modèles")
-                a_poser.sort(key=lambda p: 0 if p == PAQUET_MODELES else 1)
+                if gs:
+                    par_paquet[gs["paquet"]] = gs
+                a_poser.sort(key=lambda p: 0 if est_saison(p) else 1 if p == PAQUET_MODELES else 2)
                 for k, p in enumerate(a_poser):
                     try:
                         self.poser(com, racine, par_paquet[p], e, k + 1, len(a_poser))
@@ -779,6 +836,15 @@ class Secteurs:
                         if p == PAQUET_MODELES:
                             erreurs.append("Secteurs en attente de la bibliothèque de modèles")
                             break
+                        if est_saison(p):
+                            erreurs.append("Bibliothèque et secteurs en attente des décors de saison")
+                            break
+                # 5. v32 : anciens paquets de saison (autre saison, ou plan sans saison) ranges APRES la pose
+                if not erreurs:
+                    for quoi, p in self.travail(plan, com, e):
+                        if quoi == "ranger_saison":
+                            self.action = "Rangement de " + p
+                            self.ranger(com, racine, p, e)
             except Interrompu:
                 interrompu = True
                 self.action = "Simulateur ouvert : téléchargement suspendu, reprise à sa fermeture"
@@ -794,7 +860,7 @@ class Secteurs:
             if interrompu:
                 return None
             e = self.etat()
-            reste = [t for t in self.travail(plan, com, e) if t[0] in ("poser", "ranger", "liberer")]
+            reste = [t for t in self.travail(plan, com, e) if t[0] in ("poser", "ranger", "liberer", "ranger_saison")]
             self.erreurs = erreurs[:6]
             if not erreurs and not reste:
                 e["rev_appliquee"] = int(plan.get("rev") or 0)

@@ -68,6 +68,9 @@ jobs:
       - name: Tests v31 (decors par secteurs - telechargement avec reprise et empreinte, simulateur ferme seulement, secteurs decoches ranges, marge disque, desinstalleur)
         run: python tests/test_v31.py
 
+      - name: Tests v32 (decors de saison - paquet de la saison du mois, un seul a la fois, jamais avec la bibliotheque complete, changement de saison simulateur ferme)
+        run: python tests/test_v32.py
+
       - name: Build veilleur
         run: pyinstaller --onefile --noconsole --runtime-tmpdir "%LOCALAPPDATA%\AeroClubManager\runtime" --name acm_veilleur --icon installateur/acm.ico --add-data "voix_veilleur;voix_veilleur" --add-binary "SimConnect.dll;." acm_veilleur.py
 

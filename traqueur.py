@@ -60,7 +60,7 @@ BASE_URL = "https://aeroclubmanager.fr/msfs"
 # Tests automatiques uniquement (GitHub Actions) : faux site local sur 127.0.0.1, jamais une autre adresse
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("ACM_TRAQUEUR_URL_TEST", "")):
     BASE_URL = os.environ["ACM_TRAQUEUR_URL_TEST"]
-VERSION_ACTUELLE = 31
+VERSION_ACTUELLE = 32
 DOSSIER_TRAQUEUR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(DOSSIER_TRAQUEUR, 'config.json')
 PAGE_INSTALLATION = "https://aeroclubmanager.fr/msfs/installer.php"
@@ -1201,6 +1201,8 @@ lancer_installation("avions", installer_avions_acm, "des avions ACM 400 / ACM 50
 # (reprise après coupure, empreinte vérifiée), installés dans Community, secteurs décochés rangés à côté (récupérables 14 jours),
 # marge disque gardée ; tout se fait dans un fil à part (acm_secteurs.py), JAMAIS pendant que le simulateur tourne ; place libre
 # et état renvoyés au site toutes les 10 min. Simulateur 2024 seulement (les décors sont faits pour lui).
+# v32 (07/12/2026) : décors de SAISON (arbres en fleurs, verts, roux, nus ; vignes ; bottes l'été et l'automne) : le paquet de la
+# saison du mois est installé avec la bibliothèque sans modèles saisonniers, changé au passage d'une saison, simulateur fermé.
 import acm_secteurs
 
 

@@ -6,7 +6,7 @@ name: Installateur AeroClubManager
 on:
   workflow_dispatch:
   push:
-    branches: [installateur, plan-efb, v19, ravitailleur, v21, v22, v24, v25, v26, v27, v28, v29, v30, v31]
+    branches: [installateur, plan-efb, v19, ravitailleur, v21, v22, v24, v25, v26, v27, v28, v29, v30, v31, v32]
 
 jobs:
   installateur:
@@ -75,6 +75,9 @@ jobs:
 
       - name: Tests v31 (decors par secteurs - telechargement avec reprise et empreinte, simulateur ferme seulement, secteurs decoches ranges, marge disque, desinstalleur)
         run: python tests/test_v31.py
+
+      - name: Tests v32 (decors de saison - paquet de la saison du mois, un seul a la fois, jamais avec la bibliotheque complete, changement de saison simulateur ferme)
+        run: python tests/test_v32.py
 
       - name: Compilation de traqueur.py (verification de syntaxe)
         run: python -m py_compile traqueur.py acm_installation.py acm_plan_sim.py acm_veilleur.py acm_diag_msfs.py acm_carburant.py acm_robustesse.py acm_annonce.py acm_panneaux.py acm_secteurs.py
