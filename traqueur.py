@@ -60,7 +60,7 @@ BASE_URL = "https://aeroclubmanager.fr/msfs"
 # Tests automatiques uniquement (GitHub Actions) : faux site local sur 127.0.0.1, jamais une autre adresse
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("ACM_TRAQUEUR_URL_TEST", "")):
     BASE_URL = os.environ["ACM_TRAQUEUR_URL_TEST"]
-VERSION_ACTUELLE = 32
+VERSION_ACTUELLE = 33
 DOSSIER_TRAQUEUR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(DOSSIER_TRAQUEUR, 'config.json')
 PAGE_INSTALLATION = "https://aeroclubmanager.fr/msfs/installer.php"
@@ -1958,8 +1958,50 @@ def lire_fdm(aq, sim, extra):
                 vals["xpdr"] = int(v)
         except Exception:
             pass
+        # v33 (09/12/2026) : DATE du simulateur (le pilote peut voler le 20 juillet un 9 decembre) : jour de l'annee et annee UTC,
+        # envoyes au site (vie au sol de la bonne saison tout de suite) et gardes pour les decors de saison (paquet du mois du
+        # simulateur pose au prochain arret du simulateur, acm_secteurs v33).
+        try:
+            if fdm_lent.get("sim_date") is not sim:
+                from SimConnect.RequestList import Request
+                fdm_lent["jour_req"] = Request((b'ZULU DAY OF YEAR', b'Number'), sim, _time=50)
+                fdm_lent["an_req"] = Request((b'ZULU YEAR', b'Number'), sim, _time=50)
+                fdm_lent["sim_date"] = sim
+            j, a = fdm_lent["jour_req"].value, fdm_lent["an_req"].value
+            if j is not None and a is not None and 1 <= int(j) <= 366 and 1900 <= int(a) <= 2200:
+                vals["zulu_jour_an"] = int(j); vals["zulu_an"] = int(a)
+                noter_date_simulateur(int(a), int(j))
+        except Exception:
+            pass
         fdm_lent["valeurs"] = vals
     extra.update(fdm_lent["valeurs"])
+
+
+FICHIER_DATE_SIM = "date_simulateur.json"     # v33 : lu par acm_secteurs (saison des decors)
+_date_sim_ecrite = {"cle": None, "t": 0.0}
+
+
+def noter_date_simulateur(an, jour_an):
+    """v33 : garde la date du simulateur (annee, jour de l'annee, mois) dans le dossier du traqueur, au plus toutes les 5 min."""
+    import datetime
+    try:
+        d = datetime.date(an, 1, 1) + datetime.timedelta(days=jour_an - 1)
+        if jour_an < 1 or d.year != an:
+            return
+        mois = d.month
+    except Exception:
+        return
+    cle = (an, mois)
+    if cle == _date_sim_ecrite["cle"] and time.time() - _date_sim_ecrite["t"] < 300:
+        return
+    try:
+        f = os.path.join(DOSSIER_TRAQUEUR, FICHIER_DATE_SIM)
+        with open(f + ".tmp", "w", encoding="utf-8") as fo:
+            json.dump({"an": an, "jour_an": jour_an, "mois": mois, "vu": time.time()}, fo)
+        os.replace(f + ".tmp", f)
+        _date_sim_ecrite.update(cle=cle, t=time.time())
+    except Exception:
+        pass
 
 
 # v14 : voix dynamiques du site (cles dyn_<pilote>_<empreinte>). AcmPilotage ne joue un ordre radio qu'une fois et ignore un

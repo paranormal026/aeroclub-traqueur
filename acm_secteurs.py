@@ -775,8 +775,25 @@ class Secteurs:
                 t.append(("poser", p))
         return t
 
+    def mois_des_decors(self, plan):
+        """v33 (09/12/2026) : mois qui choisit la saison des decors. Par defaut le mois de la DATE DU SIMULATEUR du dernier vol
+        (date_simulateur.json, ecrit par le traqueur pendant le vol, moins de 60 jours) ; le simulateur ne relit pas ses paquets
+        pendant une session : la saison suit donc la date choisie au prochain demarrage. Plan « saison.suivre » = "pc" : mois du PC."""
+        pc = time.localtime(self.horloge()).tm_mon
+        s = (plan or {}).get("saison") if isinstance((plan or {}).get("saison"), dict) else {}
+        if str(s.get("suivre") or "simulateur") == "pc":
+            return pc
+        try:
+            with open(os.path.join(os.path.dirname(self.fichier_etat), "date_simulateur.json"), encoding="utf-8") as f:
+                d = json.load(f)
+            if 1 <= int(d["mois"]) <= 12 and self.horloge() - float(d["vu"]) < 60 * 86400:
+                return int(d["mois"])
+        except Exception:
+            pass
+        return pc
+
     def modeles_et_saison(self, plan):
-        return modeles_et_saison(plan or {}, time.localtime(self.horloge()).tm_mon)
+        return modeles_et_saison(plan or {}, self.mois_des_decors(plan))
 
     def appliquer(self, plan):
         """Applique le plan, simulateur ferme. True : PC conforme ; False : erreurs (nouvel essai plus tard) ;

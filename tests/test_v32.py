@@ -221,7 +221,7 @@ class TestDesinstallation(Base):
 
 class TestIntegration(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(int(re.search(r"^VERSION_ACTUELLE = (\d+)", T.SOURCE, re.M).group(1)), 32)
+        self.assertGreaterEqual(int(re.search(r"^VERSION_ACTUELLE = (\d+)", T.SOURCE, re.M).group(1)), 32)   # v33 : 32 ou plus
 
     def test_build_teste(self):
         for f in ("build.yml", "installateur.yml"):
