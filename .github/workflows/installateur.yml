@@ -85,8 +85,11 @@ jobs:
       - name: Tests v34 (accident annonce par le simulateur, envoye au site jusqu a sa reponse)
         run: python tests/test_v34.py
 
+      - name: Tests v35 (paquet des personnages en parties de moins de 1 Go, controle, reprise, copies, place disque)
+        run: python tests/test_v35.py
+
       - name: Compilation de traqueur.py (verification de syntaxe)
-        run: python -m py_compile traqueur.py acm_installation.py acm_plan_sim.py acm_veilleur.py acm_diag_msfs.py acm_carburant.py acm_robustesse.py acm_annonce.py acm_panneaux.py acm_secteurs.py acm_accident.py
+        run: python -m py_compile traqueur.py acm_installation.py acm_plan_sim.py acm_veilleur.py acm_diag_msfs.py acm_carburant.py acm_robustesse.py acm_annonce.py acm_panneaux.py acm_secteurs.py acm_accident.py acm_paquet.py
 
       - name: Construction du veilleur (acm_veilleur.exe, sans console, voix incluses)
         run: pyinstaller --onefile --noconsole --runtime-tmpdir "%LOCALAPPDATA%\AeroClubManager\runtime" --name acm_veilleur --icon installateur/acm.ico --add-data "voix_veilleur;voix_veilleur" --add-binary "SimConnect.dll;." acm_veilleur.py

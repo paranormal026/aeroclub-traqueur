@@ -83,7 +83,7 @@ class TestAccident(unittest.TestCase):
 
     def test_integration(self):
         ast.parse(SOURCE)
-        self.assertIn("VERSION_ACTUELLE = 34", SOURCE)
+        self.assertRegex(SOURCE, r"VERSION_ACTUELLE = (3[4-9]|[4-9]\d)")
         self.assertLess(SOURCE.index("api_landing.php"), SOURCE.index("accident.noter(lat"))
         self.assertIn("accident.brancher(sim)", SOURCE)
 

@@ -52,6 +52,7 @@ except Exception as _e:
     print(f"⚠️ Certificats de sécurité : {_e}")
 
 import acm_installation
+import acm_paquet   # v35 : gros paquet en plusieurs parties
 
 # Desinstallation (lancee par le desinstalleur) : nettoie les paquets ACM et le exe.xml puis quitte, avant tout le reste
 acm_installation.executer_desinstallation_si_demandee()
@@ -60,7 +61,7 @@ BASE_URL = "https://aeroclubmanager.fr/msfs"
 # Tests automatiques uniquement (GitHub Actions) : faux site local sur 127.0.0.1, jamais une autre adresse
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("ACM_TRAQUEUR_URL_TEST", "")):
     BASE_URL = os.environ["ACM_TRAQUEUR_URL_TEST"]
-VERSION_ACTUELLE = 34
+VERSION_ACTUELLE = 35
 DOSSIER_TRAQUEUR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(DOSSIER_TRAQUEUR, 'config.json')
 PAGE_INSTALLATION = "https://aeroclubmanager.fr/msfs/installer.php"
@@ -1051,7 +1052,7 @@ NOM_PAQUET_PERSOS = "aeroclubmanager-persos"
 
 def installer_personnages():
     """Installe (ou met a jour) le paquet des personnages et vehicules AeroClubManager (passagers, parachutistes,
-    mecano, navette, camion-citerne, voiles...). Environ 1,1 Go : telecharge dans un fichier temporaire (progression
+    mecano, navette, camion-citerne, voiles...). v35 : recu en parties de moins de 1 Go (acm_paquet) ; telecharge dans un fichier temporaire (progression
     en %), et seulement quand MSFS est ferme (ses fichiers sont verrouilles pendant le jeu)."""
     if not getattr(sys, 'frozen', False):
         return
@@ -1065,7 +1066,8 @@ def installer_personnages():
     if not communautes:
         return community_introuvable(dossiers)   # v22 : simulateur trouve mais Community illisible -> a refaire
     try:
-        version = requests.get(f"{BASE_URL}/api_efb.php", params={"action": "package_info", "name": "persos", "api_token": API_TOKEN}, timeout=10).json().get("version")
+        info = requests.get(f"{BASE_URL}/api_efb.php", params={"action": "package_info", "name": "persos", "api_token": API_TOKEN}, timeout=10).json()
+        version = info.get("version")
     except Exception:
         return False   # v22 : site injoignable -> nouvel essai automatique
     if not version:
@@ -1086,27 +1088,34 @@ def installer_personnages():
     if reporter_si_msfs_ouvert("personnages", installer_personnages, message_attente("des personnages et véhicules", version),
                                "des personnages et véhicules", version):
         return
-    print(f"🧍 Téléchargement des personnages et véhicules AeroClubManager (version {version}, environ 1,1 Go — patientez)...")
+    parties = acm_paquet.parties_valides(info, version)
+    if not parties:
+        raise RuntimeError("le site n'annonce pas les parties du paquet")
+    details = info["parties"]
+    octets = int(details["octets"]); a_recevoir = sum(int(p["taille"]) for p in parties)
     tmp = tempfile.mkdtemp(prefix="acm_persos_")
     try:
-        chemin_zip = os.path.join(tmp, "persos.zip")
-        with requests.get(f"{BASE_URL}/api_efb.php", params={"action": "package", "name": "persos", "api_token": API_TOKEN}, timeout=120, stream=True) as r:
-            r.raise_for_status()
-            total = int(r.headers.get("Content-Length") or 0); recu = 0; palier = 0
-            with open(chemin_zip, "wb") as f:
-                for bloc in r.iter_content(chunk_size=1 << 20):
-                    f.write(bloc); recu += len(bloc)
-                    if total and recu * 10 // total > palier:
-                        palier = recu * 10 // total
-                        print(f"   ... {palier * 10} %")
+        dossier_parties = os.path.join(DOSSIER_TRAQUEUR, "telechargements_paquets")
+        os.makedirs(dossier_parties, exist_ok=True)
+        acm_paquet.verifier_place(dossier_parties, a_recevoir + 200_000_000, "pour le téléchargement")
+        acm_paquet.verifier_place(tmp, octets + 500_000_000, "sur le disque de Windows")
+        print(f"🧍 Téléchargement des personnages et véhicules AeroClubManager (version {version}, "
+              f"{a_recevoir / 1e9:.1f} Go en {len(parties)} parties — patientez)...")
+        try:
+            zips = acm_paquet.telecharger(requests, f"{BASE_URL}/api_efb.php",
+                                          {"action": "package", "name": "persos", "api_token": API_TOKEN}, parties, dossier_parties, msfs_ouvert)
+        except acm_paquet.SimulateurOuvert:
+            zips = None   # simulateur demarre pendant le telechargement : les parties recues sont gardees
         if reporter_si_msfs_ouvert("personnages", installer_personnages, message_attente("des personnages et véhicules", version),
                                "des personnages et véhicules", version):
             return   # simulateur ouvert pendant le telechargement : rien n'est remplace
-        with zipfile.ZipFile(chemin_zip) as z:
-            z.extractall(tmp)
+        if zips is None:
+            return False
+        acm_paquet.assembler(zips, tmp, NOM_PAQUET_PERSOS, details)
         source = os.path.join(tmp, NOM_PAQUET_PERSOS)
         for communaute in a_faire:
             cible = os.path.join(communaute, NOM_PAQUET_PERSOS)
+            acm_paquet.verifier_place(communaute, octets + 200_000_000 - acm_paquet.taille_dossier(cible), "sur le disque du simulateur")
             if os.path.isdir(cible):
                 shutil.rmtree(cible)
             shutil.copytree(source, cible)
@@ -1115,6 +1124,7 @@ def installer_personnages():
             print(f"✅ Personnages et véhicules installés dans {cible} (visibles au prochain démarrage de MSFS).")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    shutil.rmtree(dossier_parties, ignore_errors=True)   # tout est installe : les parties ne servent plus
     cfg['persos_installe'] = installe
     sauver_config(cfg)
 

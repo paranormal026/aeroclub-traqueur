@@ -77,6 +77,9 @@ jobs:
       - name: Tests v34 (accident annonce par le simulateur, envoye au site jusqu a sa reponse)
         run: python tests/test_v34.py
 
+      - name: Tests v35 (paquet des personnages en parties de moins de 1 Go, controle, reprise, copies, place disque)
+        run: python tests/test_v35.py
+
       - name: Build veilleur
         run: pyinstaller --onefile --noconsole --runtime-tmpdir "%LOCALAPPDATA%\AeroClubManager\runtime" --name acm_veilleur --icon installateur/acm.ico --add-data "voix_veilleur;voix_veilleur" --add-binary "SimConnect.dll;." acm_veilleur.py
 
