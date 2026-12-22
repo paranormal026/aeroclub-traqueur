@@ -95,7 +95,7 @@ class Base(unittest.TestCase):
         e = {"__builtins__": __builtins__, "os": os, "json": json, "requests": self.site,
              "time": types.SimpleNamespace(time=self.horloge.time, sleep=self.horloge.sleep),
              "sys": types.SimpleNamespace(frozen=True, argv=[os.path.join(self.base, "app", "traqueur.exe")]),
-             "acm_installation": ai, "BASE_URL": "http://127.0.0.1:1", "API_TOKEN": "CLE-NEUVE", "DOSSIER_SOL": self.sol,
+             "acm_installation": ai, "acm_paquet": t21.acm_paquet, "DOSSIER_TRAQUEUR": os.path.join(self.base, "app"), "BASE_URL": "http://127.0.0.1:1", "API_TOKEN": "CLE-NEUVE", "DOSSIER_SOL": self.sol,
              "charger_config": lambda: json.loads(json.dumps(self.cfg)),
              "sauver_config": lambda c: self.cfg.clear() or self.cfg.update(json.loads(json.dumps(c))),
              "journal": lambda t: self.messages.append(str(t)),

@@ -10,9 +10,10 @@ msfs_ouvert() simule :
 4. Simulateur ouvert pendant le telechargement des personnages : rien n'est remplace.
 5. Cle de la tablette : jamais reecrite simulateur ouvert.
 6. Services au sol : reportes tant qu'AcmSol / AcmPilotage tournent ; lecture de tasklist.
-7. traqueur.py : version 21, « environ 1,1 Go », branchements dans l'attente du simulateur et la boucle principale.
+7. traqueur.py : version 21, taille reelle annoncee (v35), branchements dans l'attente du simulateur et la boucle principale.
 """
 import ast
+import hashlib
 import io
 import json
 import os
@@ -26,6 +27,8 @@ import zipfile
 from unittest import mock
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, RACINE)
+import acm_paquet  # noqa: E402  (v35 : personnages en parties)
 BASE_ESSAIS = os.environ.get("RUNNER_TEMP") or os.path.join(RACINE, "tests", "_essais")
 with open(os.path.join(RACINE, "traqueur.py"), encoding="utf-8") as _f:
     SOURCE = _f.read()
@@ -69,6 +72,17 @@ PAQUETS = {
 }
 
 
+def annonce(nom):
+    """v35 : le site annonce les parties du paquet des personnages (ici une seule)."""
+    if nom != "persos":
+        return {"version": VERSIONS[nom]}
+    b = PAQUETS[nom]
+    with zipfile.ZipFile(io.BytesIO(b)) as z:
+        infos = z.infolist()
+    return {"version": VERSIONS[nom], "parties": {"version": VERSIONS[nom], "fichiers": len(infos), "octets": sum(i.file_size for i in infos),
+            "parties": [{"fichier": "p1.zip", "taille": len(b), "sha256": hashlib.sha256(b).hexdigest()}]}}
+
+
 class FauxSite:
     """api_efb.php : package_info -> version, package -> zip (contenu complet ou flux par blocs)."""
 
@@ -82,7 +96,7 @@ class FauxSite:
         self.appels.append((params.get("action"), nom))
         site = self
         if params.get("action") == "package_info":
-            return types.SimpleNamespace(json=lambda: {"version": VERSIONS[nom]})
+            return types.SimpleNamespace(json=lambda: annonce(nom))
 
         class Reponse:
             content = PAQUETS[nom]
@@ -122,7 +136,7 @@ class Base(unittest.TestCase):
         self.site = FauxSite()
         e = {"__builtins__": __builtins__, "os": os, "json": json, "time": time, "requests": self.site,
              "sys": types.SimpleNamespace(frozen=True, argv=[os.path.join(self.base, "app", "traqueur.exe")]),
-             "BASE_URL": "http://127.0.0.1:1", "API_TOKEN": "CLE-NEUVE", "DOSSIER_SOL": self.sol,
+             "BASE_URL": "http://127.0.0.1:1", "acm_paquet": acm_paquet, "DOSSIER_TRAQUEUR": os.path.join(self.base, "app"), "API_TOKEN": "CLE-NEUVE", "DOSSIER_SOL": self.sol,
              "charger_config": lambda: json.loads(json.dumps(self.cfg)),
              "sauver_config": lambda c: self.cfg.clear() or self.cfg.update(json.loads(json.dumps(c))),
              "dossiers_msfs": lambda cfg=None: [self.msfs], "dossier_community": lambda d: self.community,
@@ -240,7 +254,7 @@ class TestSimulateurFerme(Base):
         self.assertEqual(self.cfg["sol_installe"], "1.60.0")
         self.assertEqual(self.e["MAJ_EN_ATTENTE"], {})
         texte = "\n".join(self.messages)
-        self.assertIn("environ 1,1 Go — patientez", texte)
+        self.assertIn("Go en 1 parties — patientez", texte)
         self.assertIn("100 %", texte)   # progression en %
 
     def test_deja_a_jour_rien_a_faire(self):
@@ -345,7 +359,7 @@ class TestTraqueurSource(unittest.TestCase):
     def test_version_et_textes(self):
         self.assertGreaterEqual(int(re.search(r"^VERSION_ACTUELLE = (\d+)", SOURCE, re.M).group(1)), 21)
         self.assertNotIn("100 Mo", SOURCE)
-        self.assertIn("environ 1,1 Go — patientez", SOURCE)
+        self.assertIn("parties — patientez", SOURCE)
         self.assertNotIn("fermez MSFS puis", SOURCE)
         self.assertNotIn("redémarrez-le pour que la tablette", SOURCE)
 

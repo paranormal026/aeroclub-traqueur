@@ -1103,7 +1103,7 @@ def installer_personnages():
               f"{a_recevoir / 1e9:.1f} Go en {len(parties)} parties — patientez)...")
         try:
             zips = acm_paquet.telecharger(requests, f"{BASE_URL}/api_efb.php",
-                                          {"action": "package", "name": "persos", "api_token": API_TOKEN}, parties, dossier_parties, msfs_ouvert)
+                                          {"action": "package", "name": "persos", "api_token": API_TOKEN}, parties, dossier_parties, msfs_ouvert, print)
         except acm_paquet.SimulateurOuvert:
             zips = None   # simulateur demarre pendant le telechargement : les parties recues sont gardees
         if reporter_si_msfs_ouvert("personnages", installer_personnages, message_attente("des personnages et véhicules", version),
