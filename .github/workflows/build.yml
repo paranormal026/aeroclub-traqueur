@@ -74,6 +74,9 @@ jobs:
       - name: Tests v33 (saison des decors et de la vie au sol d apres la DATE DU SIMULATEUR - date_simulateur.json, 60 jours, suivre pc)
         run: python tests/test_v33.py
 
+      - name: Tests v34 (accident annonce par le simulateur, envoye au site jusqu a sa reponse)
+        run: python tests/test_v34.py
+
       - name: Build veilleur
         run: pyinstaller --onefile --noconsole --runtime-tmpdir "%LOCALAPPDATA%\AeroClubManager\runtime" --name acm_veilleur --icon installateur/acm.ico --add-data "voix_veilleur;voix_veilleur" --add-binary "SimConnect.dll;." acm_veilleur.py
 

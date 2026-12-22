@@ -60,7 +60,7 @@ BASE_URL = "https://aeroclubmanager.fr/msfs"
 # Tests automatiques uniquement (GitHub Actions) : faux site local sur 127.0.0.1, jamais une autre adresse
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("ACM_TRAQUEUR_URL_TEST", "")):
     BASE_URL = os.environ["ACM_TRAQUEUR_URL_TEST"]
-VERSION_ACTUELLE = 33
+VERSION_ACTUELLE = 34
 DOSSIER_TRAQUEUR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(DOSSIER_TRAQUEUR, 'config.json')
 PAGE_INSTALLATION = "https://aeroclubmanager.fr/msfs/installer.php"
@@ -1763,6 +1763,18 @@ class Pilotage:
         print(f"🎮 Objets de mission animés dans MSFS : {d.get('label', '')}")
 
 
+# v34 (22/12/2026) : accident annonce par le simulateur, envoye au site jusqu'a sa reponse (acm_accident.py)
+import acm_accident
+
+
+def _envoyer_accident(corps):
+    r = requests.post(f"{BASE_URL}/api_crash.php", data=dict(corps, api_token=API_TOKEN), timeout=5)
+    return r.json() if r.ok else {}
+
+
+accident = acm_accident.Accident(DOSSIER_TRAQUEUR, _envoyer_accident)
+
+
 def connecter_simconnect():
     """Attend que MSFS 2020/2024 soit lancé et prêt, en réessayant en continu
     (au lieu d'un essai unique au démarrage qui échoue si le traqueur est lancé avant le simulateur)."""
@@ -1774,11 +1786,15 @@ def connecter_simconnect():
             installer_maj_en_attente(intervalle=10)
         except Exception:
             pass
+        if 'accident' in globals():
+            accident.maj()   # v34 : simulateur ferme juste apres l'accident : l'envoi continue
         if 'SURVEILLANCE' in globals():   # (absente quand les tests chargent cette fonction seule)
             SURVEILLANCE.verifier()   # v25 : fichiers effaces pendant l'attente du simulateur -> redemarrage
         try:
             sim = ouvrir_simconnect(SimConnect, DELAI_SIMCONNECT)   # v22 : ne peut plus rester bloque si le simulateur se ferme
             aq = AircraftRequests(sim, _time=50)
+            if 'accident' in globals():
+                accident.brancher(sim)
             print("✅ Connexion à SimConnect (MSFS) initialisée avec succès !")
             return sim, aq
         except Exception as e:
@@ -2246,6 +2262,10 @@ try:
             # =========================================================
 
             on_ground = sim_on_ground
+            # v34 : accident annonce par le simulateur (apres le juge de paix : le site remplace un toucher deja compte)
+            if not paquet_incomplet:
+                accident.noter(lat, lon, vertical_speed, g_force, agl, float(extra.get('ground_speed', speed) or 0), sim_on_ground == 1, titre_avion)
+            accident.maj()
 
             # Position fictive du simulateur (menus, chargement) ou paquet incomplet : ni point VAC ni distance
             try:

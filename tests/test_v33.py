@@ -130,7 +130,7 @@ class TestNoterDate(unittest.TestCase):
 
 class TestIntegration(unittest.TestCase):
     def test_version(self):
-        self.assertIn("\nVERSION_ACTUELLE = 33\n", SOURCE.replace("\r\n", "\n"))
+        self.assertGreaterEqual(int(SOURCE.split("\nVERSION_ACTUELLE = ")[1][:2]), 33)   # v34 : 33 ou plus
 
     def test_lecture_date(self):
         self.assertIn("b'ZULU DAY OF YEAR'", SOURCE)
