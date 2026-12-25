@@ -543,16 +543,15 @@ class TestRienNEstPerdu(Base):
         for nom, f, quoi in (("tablette", "installer_app_efb", "de la tablette"),
                              ("effets", "installer_effets_mission", "des effets de mission (feux, fumigènes)"),
                              ("personnages", "installer_personnages", "des personnages et véhicules"),
-                             ("avions", "installer_avions_acm", "des avions ACM 400 / ACM 500"),
                              ("services au sol", "installer_services_sol", "des services au sol")):
             self.e["lancer_installation"](nom, self.e[f], quoi)
-        self.assertEqual(len(self.e["MAJ_EN_ATTENTE"]), 5)
+        self.assertEqual(len(self.e["MAJ_EN_ATTENTE"]), 4)
         self.etat.update(ouvert=False, sol=[])
         self.e["installer_maj_en_attente"](intervalle=10)
         self.assertEqual(self.e["MAJ_EN_ATTENTE"], {})
         t = self.texte()
         for ligne in ("de la tablette 2.0.0", "des effets de mission (feux, fumigènes) 1.1.0",
-                      "des personnages et véhicules 1.70.0", "des avions ACM 400 / ACM 500 1.2.0",
+                      "des personnages et véhicules 1.70.0",
                       "des services au sol 1.60.0"):
             self.assertIn("🔧 Simulateur fermé : installation " + ligne + "…", t)
             self.assertIn("✅ Installation " + ligne + " terminée", t)
@@ -578,7 +577,7 @@ class TestTraqueurSource(unittest.TestCase):
         # demarrage : attente de la fermeture du simulateur, puis chaque installation par lancer_installation
         debut = SOURCE.index("attendre_fermeture_simulateur()\n")
         for nom, f in (("tablette", "installer_app_efb"), ("effets", "installer_effets_mission"),
-                       ("personnages", "installer_personnages"), ("avions", "installer_avions_acm"),
+                       ("personnages", "installer_personnages"),
                        ("services au sol", "installer_services_sol")):
             appel = f'lancer_installation("{nom}", {f}, '
             self.assertIn(appel, SOURCE)
@@ -589,7 +588,7 @@ class TestTraqueurSource(unittest.TestCase):
     def test_textes(self):
         self.assertNotIn("relancez le traqueur pour l'installer", SOURCE)
         self.assertNotIn("impossible ({e}) : nouvel essai au prochain démarrage du traqueur", SOURCE)   # plus d'abandon
-        for f in ("installer_app_efb", "installer_effets_mission", "installer_personnages", "installer_avions_acm"):
+        for f in ("installer_app_efb", "installer_effets_mission", "installer_personnages"):
             seg = ast.get_source_segment(SOURCE, [n for n in ast.parse(SOURCE).body
                                                   if isinstance(n, ast.FunctionDef) and n.name == f][0])
             self.assertIn("return community_introuvable(dossiers)", seg, f)

@@ -34,13 +34,13 @@ with open(os.path.join(RACINE, "traqueur.py"), encoding="utf-8") as _f:
     SOURCE = _f.read()
 
 FONCTIONS = ["regenerer_layout", "reporter_maj", "reporter_si_msfs_ouvert", "message_attente", "installer_maj_en_attente",
-             "installer_app_efb", "installer_effets_mission", "installer_personnages", "installer_avions_acm",
+             "installer_app_efb", "installer_effets_mission", "installer_personnages",
              "programmes_sol_en_cours", "installer_services_sol",
              # v24 : fermeture de nos programmes du dossier services_sol (simulateur ferme), fichier maj_sol_en_attente.txt
              "marquer_maj_sol", "_chemin_processus", "_lire_tasklist", "processus_sol", "_poster_wm_close", "_taskkill",
              "_pid_vivant", "_texte_fermeture", "liberer_programmes_sol", "_sol_bloque"]
 VARIABLES = ["MAJ_EN_ATTENTE", "_MAJ_REPORTEES", "_MAJ_ESSAI", "NOM_PAQUET_EFB", "DOSSIER_APP_EFB", "NOM_PAQUET_FX",
-             "NOM_PAQUET_PERSOS", "NOM_PAQUET_ACM400", "PROGRAMMES_SOL_ACM", "FICHIER_MAJ_SOL"]
+             "NOM_PAQUET_PERSOS", "PROGRAMMES_SOL_ACM", "FICHIER_MAJ_SOL"]
 # v22 : plus besoin de relancer le traqueur (installation automatique a la fermeture du simulateur)
 TEXTE_TABLETTE = ("Une nouvelle version de la tablette (2.0.0) est prête : elle s'installera dès que vous fermerez le "
                   "simulateur (laissez le traqueur ouvert).")
@@ -180,7 +180,7 @@ class Base(unittest.TestCase):
         return self.lire(self.community, "aeroclubmanager-efb", "html_ui", "efb_ui", "efb_apps", "AeroClubManager", "app.js")
 
     def tout_installer(self):
-        for nom in ("installer_app_efb", "installer_effets_mission", "installer_personnages", "installer_avions_acm",
+        for nom in ("installer_app_efb", "installer_effets_mission", "installer_personnages",
                     "installer_services_sol"):
             self.e[nom]()
 
@@ -199,7 +199,7 @@ class TestSimulateurOuvert(Base):
         self.assertIn("0.9.0", self.lire(self.community, "aeroclubmanager-persos", "manifest.json"))
         self.assertIn("0.9.0", self.lire(self.community, "aeroclubmanager-acm400", "manifest.json"))
         self.assertEqual(self.cfg["efb_installe"][self.community], "1.0.0")
-        self.assertEqual(set(self.e["MAJ_EN_ATTENTE"]), {"tablette", "effets", "personnages", "avions", "services au sol"})
+        self.assertEqual(set(self.e["MAJ_EN_ATTENTE"]), {"tablette", "effets", "personnages", "services au sol"})
         texte = "\n".join(self.messages)
         self.assertIn(TEXTE_TABLETTE, texte)
         self.assertIn("des personnages et véhicules (1.70.0) est prête : elle s'installera dès que vous fermerez le simulateur", texte)
@@ -216,7 +216,7 @@ class TestSimulateurOuvert(Base):
         self.etat["ouvert"] = True
         self.tout_installer()
         self.assertEqual(os.listdir(self.community), [])
-        self.assertEqual(set(self.e["MAJ_EN_ATTENTE"]), {"tablette", "effets", "personnages", "avions"})
+        self.assertEqual(set(self.e["MAJ_EN_ATTENTE"]), {"tablette", "effets", "personnages"})
 
     def test_cle_tablette_jamais_reecrite_simulateur_ouvert(self):
         self.anciens_paquets()
@@ -242,13 +242,13 @@ class TestSimulateurFerme(Base):
     def test_installation_normale(self):
         self.anciens_paquets()
         self.tout_installer()
-        self.assertEqual(sorted(self.site.telecharges()), sorted(["efb", "fx", "persos", "acm400", "sol"]))
+        self.assertEqual(sorted(self.site.telecharges()), sorted(["efb", "fx", "persos", "sol"]))
         self.assertEqual(self.app_efb(), "// v2.0.0")
         self.assertIn("CLE-NEUVE", self.lire(self.community, "aeroclubmanager-efb", "html_ui", "efb_ui", "efb_apps",
                                              "AeroClubManager", "config.json"))
         self.assertTrue(os.path.isfile(os.path.join(self.community, "aeroclubmanager-fx", "SimObjects", "feu", "sim.cfg")))
         self.assertIn("1.70.0", self.lire(self.community, "aeroclubmanager-persos", "manifest.json"))
-        self.assertIn("1.2.0", self.lire(self.community, "aeroclubmanager-acm400", "manifest.json"))
+        self.assertIn("0.9.0", self.lire(self.community, "aeroclubmanager-acm400", "manifest.json"))   # v37 : plus jamais installe d'office
         self.assertEqual(self.lire(self.sol, "AcmSol.exe"), "NOUVEAU")
         self.assertEqual(self.cfg["efb_installe"][self.community], "2.0.0")
         self.assertEqual(self.cfg["sol_installe"], "1.60.0")
@@ -270,14 +270,14 @@ class TestFermetureDuSimulateur(Base):
         self.etat["ouvert"] = True
         self.etat["sol"] = ["acmsol.exe"]
         self.tout_installer()
-        self.assertEqual(len(self.e["MAJ_EN_ATTENTE"]), 5)
+        self.assertEqual(len(self.e["MAJ_EN_ATTENTE"]), 4)
         # toujours ouvert : rien
         self.assertEqual(self.e["installer_maj_en_attente"](intervalle=0), 0)
         self.assertEqual(self.site.telecharges(), [])
         # ferme : tout s'installe, avant le prochain lancement
         self.etat["ouvert"] = False
         self.etat["sol"] = []   # AcmSol s'arrete avec le simulateur
-        self.assertEqual(self.e["installer_maj_en_attente"](intervalle=0), 5)
+        self.assertEqual(self.e["installer_maj_en_attente"](intervalle=0), 4)
         self.assertEqual(self.lire(self.sol, "AcmSol.exe"), "NOUVEAU")
         self.assertEqual(self.e["MAJ_EN_ATTENTE"], {})
         self.assertEqual(self.app_efb(), "// v2.0.0")
@@ -370,7 +370,7 @@ class TestTraqueurSource(unittest.TestCase):
         boucle = SOURCE[SOURCE.index("sim, aq = connecter_simconnect()\n"):]
         self.assertIn("installer_maj_en_attente(", boucle)
         # chaque installateur de paquet passe par le controle du simulateur ouvert
-        for nom in ("installer_app_efb", "installer_effets_mission", "installer_personnages", "installer_avions_acm"):
+        for nom in ("installer_app_efb", "installer_effets_mission", "installer_personnages"):
             f = [n for n in arbre.body if isinstance(n, ast.FunctionDef) and n.name == nom][0]
             self.assertIn("reporter_si_msfs_ouvert(", ast.get_source_segment(SOURCE, f), nom)
         f = [n for n in arbre.body if isinstance(n, ast.FunctionDef) and n.name == "installer_services_sol"][0]

@@ -768,6 +768,12 @@ def desinstaller(dossier_app, chemin_exe, journal=_dire):
         bilan["secteurs"] = acm_secteurs.desinstaller(dossier_app, journal)
     except Exception as e:
         journal(f"Décors par secteurs non retirés ({e})")
+    # v37 (25/12/2026) : avions AeroClubManager installés à la demande du pilote (repère acm_avion.json vérifié)
+    try:
+        import acm_avions
+        bilan["avions"] = acm_avions.desinstaller(dossier_app, journal)
+    except Exception as e:
+        journal(f"Avions AeroClubManager non retirés ({e})")
     dossiers = []
     for d in cfg.get("dossiers_msfs", []) if isinstance(cfg.get("dossiers_msfs"), list) else []:
         retenu, _raison = dossier_msfs_retenu(d)

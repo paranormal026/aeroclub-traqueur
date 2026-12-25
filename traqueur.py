@@ -61,7 +61,7 @@ BASE_URL = "https://aeroclubmanager.fr/msfs"
 # Tests automatiques uniquement (GitHub Actions) : faux site local sur 127.0.0.1, jamais une autre adresse
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("ACM_TRAQUEUR_URL_TEST", "")):
     BASE_URL = os.environ["ACM_TRAQUEUR_URL_TEST"]
-VERSION_ACTUELLE = 36
+VERSION_ACTUELLE = 37
 DOSSIER_TRAQUEUR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(DOSSIER_TRAQUEUR, 'config.json')
 PAGE_INSTALLATION = "https://aeroclubmanager.fr/msfs/installer.php"
@@ -1132,79 +1132,8 @@ def installer_personnages():
 lancer_installation("personnages", installer_personnages, "des personnages et véhicules")
 
 
-NOM_PAQUET_ACM400 = "aeroclubmanager-acm400"
-
-
-def installer_avions_acm():
-    """Installe (ou met a jour) le paquet des avions AeroClubManager ACM 400 / ACM 500 (8 versions, environ 500 Mo a
-    telecharger, 1 Go installe) : telecharge dans un fichier temporaire, et seulement quand MSFS est ferme."""
-    if not getattr(sys, 'frozen', False):
-        return
-    import shutil
-    import tempfile
-    import zipfile
-
-    cfg = charger_config()
-    dossiers = dossiers_msfs(cfg)   # v18 : dossiers verifies (UserCfg.opt, jamais WindowsApps)
-    communautes = [c for c in (dossier_community(d) for d in dossiers) if c]
-    if not communautes:
-        return community_introuvable(dossiers)   # v22 : simulateur trouve mais Community illisible -> a refaire
-    try:
-        version = requests.get(f"{BASE_URL}/api_efb.php", params={"action": "package_info", "name": "acm400", "api_token": API_TOKEN}, timeout=10).json().get("version")
-    except Exception:
-        return False   # v22 : site injoignable -> nouvel essai automatique
-    if not version:
-        return
-    installe = cfg.get('acm400_installe', {})
-    a_faire = []
-    for c in communautes:
-        manifeste = os.path.join(c, NOM_PAQUET_ACM400, "manifest.json")
-        try:
-            with open(manifeste, encoding="utf-8") as f:
-                deja = json.load(f).get("package_version")
-        except Exception:
-            deja = installe.get(c)
-        if deja != version:
-            a_faire.append(c)
-    if not a_faire:
-        return
-    if reporter_si_msfs_ouvert("avions", installer_avions_acm, message_attente("des avions ACM 400 / ACM 500", version),
-                               "des avions ACM 400 / ACM 500", version):
-        return
-    print(f"✈️ Téléchargement des avions ACM 400 / ACM 500 (version {version}, environ 500 Mo)...")
-    tmp = tempfile.mkdtemp(prefix="acm_acm400_")
-    try:
-        chemin_zip = os.path.join(tmp, "acm400.zip")
-        with requests.get(f"{BASE_URL}/api_efb.php", params={"action": "package", "name": "acm400", "api_token": API_TOKEN}, timeout=300, stream=True) as r:
-            r.raise_for_status()
-            total = int(r.headers.get("Content-Length") or 0); recu = 0; palier = 0
-            with open(chemin_zip, "wb") as f:
-                for bloc in r.iter_content(chunk_size=1 << 20):
-                    f.write(bloc); recu += len(bloc)
-                    if total and recu * 10 // total > palier:
-                        palier = recu * 10 // total
-                        print(f"   ... {palier * 10} %")
-        if reporter_si_msfs_ouvert("avions", installer_avions_acm, message_attente("des avions ACM 400 / ACM 500", version),
-                               "des avions ACM 400 / ACM 500", version):
-            return   # simulateur ouvert pendant le telechargement : rien n'est remplace
-        with zipfile.ZipFile(chemin_zip) as z:
-            z.extractall(tmp)
-        source = os.path.join(tmp, NOM_PAQUET_ACM400)
-        for communaute in a_faire:
-            cible = os.path.join(communaute, NOM_PAQUET_ACM400)
-            if os.path.isdir(cible):
-                shutil.rmtree(cible)
-            shutil.copytree(source, cible)
-            regenerer_layout(cible)
-            installe[communaute] = version
-            print(f"✅ Avions ACM 400 / ACM 500 installés dans {cible} (visibles au prochain démarrage de MSFS).")
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-    cfg['acm400_installe'] = installe
-    sauver_config(cfg)
-
-
-lancer_installation("avions", installer_avions_acm, "des avions ACM 400 / ACM 500")
+# v37 (25/12/2026) : l'installation AUTOMATIQUE des avions ACM 400 (v15 à v36) est supprimée, à la demande du propriétaire : un avion
+# AeroClubManager n'est installé que si le pilote l'a choisi sur le site (acm_avions.py, démarré plus bas).
 
 
 # v31 (05/12/2026) : décors par secteurs (scène fixe) choisis par le pilote dans la tablette (Vie au sol > Décors) : téléchargés
@@ -1231,6 +1160,19 @@ if getattr(sys, 'frozen', False):
         SECTEURS.demarrer()
     except Exception as _e_sect:
         journal(f"⚠️ Décors par secteurs indisponibles ({_e_sect}). Le traqueur fonctionne normalement.")
+
+# v37 (25/12/2026) : avions AeroClubManager CHOISIS par le pilote sur le site (« Mes avions » > « Les avions AeroClubManager »). Sans
+# choix de sa part, rien n'est téléchargé. Installation, changement de modèles et retrait : simulateur fermé, dans un fil à part.
+import acm_avions
+
+if getattr(sys, 'frozen', False):
+    try:
+        _anciens_acm = charger_config().get('acm400_installe')
+        AVIONS = acm_avions.Avions(BASE_URL, API_TOKEN, requests, journal, msfs_ouvert, community_secteurs, DOSSIER_TRAQUEUR,
+                                   version_traqueur=VERSION_ACTUELLE, anciens=list(_anciens_acm) if isinstance(_anciens_acm, dict) else [])
+        AVIONS.demarrer()
+    except Exception as _e_av:
+        journal(f"⚠️ Avions AeroClubManager indisponibles ({_e_av}). Le traqueur fonctionne normalement.")
 
 
 DOSSIER_SOL = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), 'services_sol')
