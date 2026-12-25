@@ -150,6 +150,22 @@ class TestLanceur(unittest.TestCase):
         del self.m.procs["logimicrosoftflightsimulator.exe"]
         self.assertEqual(self.m.tour(self.l), "lance")
 
+    def test_autre_logiciel_deja_ouvert(self):
+        l = self.m.lanceur(); self.m.ids = [RADIO]; self.m.procs["spad.next.exe"] = [88]
+        self.assertEqual(self.m.tour(l), "cede"); self.assertEqual(self.m.tour(l), "cede")
+        self.assertEqual((len(self.m.lances), len(self.m.lignes)), (0, 1))
+        del self.m.procs["spad.next.exe"]
+        self.assertEqual(self.m.tour(l), "lance")
+
+    def test_autre_logiciel_ouvert_apres(self):
+        l = self.m.lanceur(); self.m.ids = [RADIO]
+        self.assertEqual(self.m.tour(l), "lance")
+        self.m.verrou = True; self.m.procs["SPAD.neXt.exe"] = [88]
+        self.assertEqual(self.m.tour(l), "cede"); self.assertEqual(self.m.tour(l), "cede")
+        self.assertEqual([a[0][1:] for a in self.m.lances], [[], ["arret"]])      # un seul ordre d'arret
+        self.m.lances[0][2].fini = True; self.m.verrou = False
+        self.assertEqual(self.m.tour(l), "cede"); self.assertEqual(len(self.m.lances), 2)
+
     def test_desactive(self):
         self.m.ids = [RADIO]
         self.m.cfg = {"panneaux_auto": False}

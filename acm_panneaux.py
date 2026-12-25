@@ -8,6 +8,7 @@ logiciel ». Pendant que le traqueur est connecte au simulateur, toutes les 5 s 
      pendant le vol : il est lance a ce moment ;
   3. AcmPanneaux deja en marche (son verrou « AcmPanneaux_Unique » existe : lance par exe.xml, a la main...) : rien n'est relance ;
   4. le logiciel d'origine des panneaux tourne : rien n'est lance (jamais deux programmes qui commandent l'avion) ;
+     v36 : pareil pour un autre logiciel de panneaux (AUTRES_LOGICIELS) ; ouvert apres le notre, le notre s'arrete ;
   5. sinon AcmPanneaux.exe du dossier services_sol est lance, detache (il s'arrete tout seul quand le simulateur se ferme).
 Arrete pendant la session du simulateur (quitte par le pilote depuis son icone) : il n'est PAS relance avant le prochain
 demarrage du simulateur (autre numero de processus du simulateur).
@@ -23,6 +24,7 @@ PANNEAUX = {"0D67": "interrupteurs", "0D05": "radio", "0D06": "pilote automatiqu
 NOM_EXE = "AcmPanneaux.exe"
 VERROU = "Local\\AcmPanneaux_Unique"                       # verrou nomme pris par AcmPanneaux.exe a son demarrage
 MODULE_ORIGINE = "logimicrosoftflightsimulator.exe"        # logiciel d'origine des panneaux (detecte, jamais touche)
+AUTRES_LOGICIELS = ("spad.next", "spadnext")               # v36 : debut du nom des autres logiciels de panneaux (detectes, jamais touches)
 SIMULATEURS = ("flightsimulator2024.exe", "flightsimulator.exe")
 CLE_CONFIG = "panneaux_auto"
 INTERVALLE = 5.0
@@ -34,6 +36,11 @@ def reglage_actif(cfg):
     if isinstance(v, str):
         return v.strip().lower() not in ("non", "no", "false", "off", "0", "faux", "")
     return bool(v)
+
+
+def autre_logiciel(procs):
+    """v36 (demande d'un pilote, 25/12/2026) : un autre logiciel de gestion des panneaux tourne-t-il ? Il garde la main."""
+    return any(p and str(n).lower().startswith(AUTRES_LOGICIELS) for n, p in (procs or {}).items())
 
 
 def panneaux_dans_liste(ids):
@@ -97,7 +104,7 @@ def verrou_present(nom=VERROU):
 def processus_en_cours():
     """{nom en minuscules: [PID, ...]} de tous les processus (tasklist, sans fenetre)."""
     import subprocess
-    sortie = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
+    sortie = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, errors="replace",
                             creationflags=0x08000000).stdout or ""
     procs = {}
     for l in csv.reader(sortie.splitlines()):
@@ -115,6 +122,10 @@ def lancer_detache(args, dossier):
                             creationflags=0x00000008 | 0x00000200)   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
 
 
+AUTRE_TEXTE = ("🎛️ Panneaux : un autre logiciel de panneaux est en marche ; il garde la main, AeroClubManager Panneaux "
+               "ne s'en occupe pas.")
+
+
 class LanceurPanneaux:
     def __init__(self, dossier_sol, charger_config, journal, lister=lister_peripheriques, verrou=verrou_present,
                  processus=processus_en_cours, lancer=lancer_detache, horloge=time.time, existe=os.path.isfile):
@@ -126,6 +137,7 @@ class LanceurPanneaux:
         self.dernier = None
         self.etat = None
         self.proc = None
+        self.arret_demande = False    # v36 : arret de notre programme deja demande
         self.session = False          # numero de processus du simulateur quand AcmPanneaux a tourne (False : jamais vu)
 
     def _dire(self, etat, texte):
@@ -159,8 +171,15 @@ class LanceurPanneaux:
         if notre or self.verrou():
             if self.session is False or self.etat not in ("lance", "en_marche"):
                 self.session = self._pid_simulateur(self._procs())
-            if notre and self.etat == "lance":
-                return "lance"   # celui que nous venons de lancer : rien a dire
+            if notre and not self.arret_demande and autre_logiciel(self._procs()):
+                self.arret_demande = True      # l'autre logiciel a ete ouvert apres nous : on lui laisse les panneaux
+                try:
+                    self.lancer([os.path.join(self.dossier_sol, NOM_EXE), "arret"], self.dossier_sol)
+                except Exception:
+                    pass
+                return self._dire("cede", AUTRE_TEXTE)
+            if notre and self.etat in ("lance", "cede"):
+                return self.etat   # celui que nous venons de lancer : rien a dire
             return self._dire("en_marche", "🎛️ Panneaux : AeroClubManager Panneaux est déjà en marche (lancé par le "
                                            "simulateur ou à la main), rien à relancer.")
         ids = self.lister()
@@ -175,6 +194,8 @@ class LanceurPanneaux:
                               if self.etat not in (None, "aucun") else None)
         procs = self._procs()
         pid_sim = self._pid_simulateur(procs)
+        if autre_logiciel(procs):
+            return self._dire("cede", AUTRE_TEXTE)
         if self.session is not False and self.session == pid_sim:
             return self._dire("arrete", "🎛️ Panneaux : AeroClubManager Panneaux a été fermé pendant cette session du "
                                         "simulateur ; il ne sera relancé qu'au prochain démarrage du simulateur.")
@@ -191,6 +212,7 @@ class LanceurPanneaux:
             return self._dire("erreur", f"⚠️ Panneaux : lancement de AeroClubManager Panneaux impossible "
                                         f"({type(e).__name__} : {e}) ; nouvel essai dans quelques secondes.")
         self.session = pid_sim
+        self.arret_demande = False
         self.etat = "lance"
         self.journal("🎛️ Panneaux branchés (" + ", ".join(branches) + ") : AeroClubManager Panneaux lancé "
                      "(son icône est près de l'horloge).")
