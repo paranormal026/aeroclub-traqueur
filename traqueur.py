@@ -53,6 +53,7 @@ except Exception as _e:
 
 import acm_installation
 import acm_paquet   # v35 : gros paquet en plusieurs parties
+import acm_maj      # v38 : mise a jour automatique solide
 
 # Desinstallation (lancee par le desinstalleur) : nettoie les paquets ACM et le exe.xml puis quitte, avant tout le reste
 acm_installation.executer_desinstallation_si_demandee()
@@ -61,7 +62,7 @@ BASE_URL = "https://aeroclubmanager.fr/msfs"
 # Tests automatiques uniquement (GitHub Actions) : faux site local sur 127.0.0.1, jamais une autre adresse
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("ACM_TRAQUEUR_URL_TEST", "")):
     BASE_URL = os.environ["ACM_TRAQUEUR_URL_TEST"]
-VERSION_ACTUELLE = 37
+VERSION_ACTUELLE = 38
 DOSSIER_TRAQUEUR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(DOSSIER_TRAQUEUR, 'config.json')
 PAGE_INSTALLATION = "https://aeroclubmanager.fr/msfs/installer.php"
@@ -156,52 +157,6 @@ if '--commandes' in sys.argv[1:]:
     sys.exit()
 
 
-def verifier_mise_a_jour():
-    """Si une nouvelle version du traqueur est disponible sur le serveur, la telecharge et
-    remplace l'exe en cours d'execution, puis relance le nouveau et ferme celui-ci.
-    Ne fait rien en mode developpement (script .py execute directement, pas l'exe compile)."""
-    if not getattr(sys, 'frozen', False):
-        return  # on ne s'auto-met a jour que quand on est le .exe compile
-
-    try:
-        r = requests.get(f"{BASE_URL}/traqueur_version.txt", timeout=5)
-        version_serveur = int(r.text.strip())
-    except Exception:
-        return  # pas de connexion ou serveur indisponible : on continue avec la version actuelle
-
-    if version_serveur <= VERSION_ACTUELLE:
-        return
-
-    print(f"\n⬆️ Nouvelle version du traqueur disponible ({version_serveur}). Telechargement...")
-    try:
-        exe_actuel = os.path.abspath(sys.argv[0])
-        dossier = os.path.dirname(exe_actuel)
-        nouveau_exe = os.path.join(dossier, 'traqueur_maj.exe')
-
-        r = requests.get(f"{BASE_URL}/dist/traqueur.exe", timeout=60, stream=True)
-        with open(nouveau_exe, 'wb') as f:
-            for chunk in r.iter_content(chunk_size=8192):
-                f.write(chunk)
-
-        # Script batch qui attend la fermeture de ce processus, remplace l'exe, relance, et s'auto-supprime
-        script_maj = os.path.join(dossier, '_maj.bat')
-        with open(script_maj, 'w', encoding='utf-8') as f:
-            f.write(f"""@echo off
-timeout /t 2 /nobreak > NUL
-move /y "{nouveau_exe}" "{exe_actuel}" > NUL
-start "" "{exe_actuel}"
-del "%~f0"
-""")
-        os.startfile(script_maj)
-        print("✅ Mise a jour telechargee, redemarrage du traqueur...")
-        sys.exit()
-    except Exception as e:
-        print(f"⚠️ Echec de la mise a jour automatique ({e}). Continuation avec la version actuelle.")
-
-
-verifier_mise_a_jour()
-
-
 def une_seule_instance():
     """Empeche deux traqueurs de tourner en meme temps (ex: lance a la main PUIS par MSFS),
     ce qui enverrait chaque atterrissage deux fois au serveur."""
@@ -221,6 +176,18 @@ def une_seule_instance():
 
 
 une_seule_instance()
+
+
+def verifier_mise_a_jour():
+    """v38 : mise a jour automatique (acm_maj.py). Ne fait rien en mode developpement (script .py, pas l'exe compile)."""
+    if not getattr(sys, 'frozen', False):
+        return
+    if acm_maj.mettre_a_jour(BASE_URL, VERSION_ACTUELLE, os.path.abspath(sys.executable), requests.get, journal=print):
+        sys.exit()
+
+
+# apres le verrou : jamais deux traqueurs en train de remplacer le meme fichier
+verifier_mise_a_jour()
 
 
 def _avant_relance():

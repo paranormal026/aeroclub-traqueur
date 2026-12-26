@@ -373,7 +373,7 @@ def environnement_propre(environ, meipass):
     env = {}
     for cle, val in environ.items():
         cu = cle.upper()
-        if cu.startswith("_PYI_") or cu in ("_MEIPASS2", "PYINSTALLER_RESET_ENVIRONMENT"):
+        if cu.startswith(("_PYI_", "_PYJ_")) or cu in ("_MEIPASS2", "PYINSTALLER_RESET_ENVIRONMENT"):
             continue
         if meipass and isinstance(val, str) and _norm(meipass) in os.path.normcase(val):
             morceaux = [m for m in val.split(os.pathsep) if m and not est_sous(m, meipass)]

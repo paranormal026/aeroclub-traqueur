@@ -80,15 +80,27 @@ jobs:
       - name: Tests v35 (paquet des personnages en parties de moins de 1 Go, controle, reprise, copies, place disque)
         run: python tests/test_v35.py
 
+      - name: Tests v37 (avions choisis par le pilote)
+        run: python tests/test_v37.py
+
+      - name: Tests v38 (mise a jour automatique du traqueur - programme ouvert remplace, empreinte, retour a l ancienne version)
+        run: python tests/test_v38.py
+
       - name: Build veilleur
         run: pyinstaller --onefile --noconsole --runtime-tmpdir "%LOCALAPPDATA%\AeroClubManager\runtime" --name acm_veilleur --icon installateur/acm.ico --add-data "voix_veilleur;voix_veilleur" --add-binary "SimConnect.dll;." acm_veilleur.py
 
       - name: Build exe
         run: pyinstaller --onefile --runtime-tmpdir "%LOCALAPPDATA%\AeroClubManager\runtime" --name traqueur --icon installateur/acm.ico --add-binary "SimConnect.dll;SimConnect" --add-data "dist/acm_veilleur.exe;." traqueur.py
 
+      - name: v38 - lanceur qui ignore les variables laissees par une version <= 37
+        run: python installateur/prefixe_exe.py dist/traqueur.exe
+
       - name: v25 - exe decompresses dans %LOCALAPPDATA%\AeroClubManager\runtime, jamais dans TEMP
         shell: pwsh
         run: ./tests/runtime_v25.ps1 -Dist dist
+
+      - name: v38 - vraie mise a jour avec le vrai traqueur.exe (faux site local, dossier avec accent)
+        run: python tests/maj_reelle_v38.py dist/traqueur.exe
 
       - uses: actions/upload-artifact@v4
         with:
