@@ -4,6 +4,7 @@ remplaces, dossier avec accent. Reussi si le NOUVEL exe, une fois en place, rede
 import hashlib, json, os, subprocess, sys, tempfile, threading, time  # noqa: E401
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # console de GitHub en cp1252
 vieux = open(sys.argv[1], "rb").read(); neuf = vieux + b"\0" * 16; vus = []
 
 
