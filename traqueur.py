@@ -512,7 +512,8 @@ def installer_veilleur():
         journal("🔔 Veilleur inscrit au démarrage de Windows.")
     if not acm_veilleur.verrou_existe(acm_veilleur.MUTEX_VEILLEUR):
         import subprocess
-        subprocess.Popen([cible], cwd=DOSSIER_TRAQUEUR, creationflags=0x00000008 | 0x08000000, close_fds=True)
+        subprocess.Popen([cible], cwd=DOSSIER_TRAQUEUR, creationflags=0x00000008 | 0x08000000, close_fds=True,
+                         env=acm_robustesse.environnement_propre(os.environ, acm_robustesse.dossier_decompression()))   # v38
 
 
 try:

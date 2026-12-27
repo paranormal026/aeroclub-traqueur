@@ -120,6 +120,18 @@ class TestLanceur(unittest.TestCase):
         e = R.environnement_propre({"_PYI_ARCHIVE_FILE": "a", "_PYJ_APPLICATION_HOME_DIR": "b", "X": "1"}, None); self.assertEqual(e, {"X": "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"})
 
 
+class TestVeilleur(unittest.TestCase):
+    def test_lance_le_traqueur_sans_les_variables_du_lanceur(self):
+        import acm_veilleur as V
+        d = tempfile.mkdtemp(); open(os.path.join(d, "traqueur.exe"), "wb").close(); vus = []; vrai = subprocess.Popen
+        os.environ["_PYJ_APPLICATION_HOME_DIR"] = "vieux"; subprocess.Popen = lambda a, **k: vus.append(k)
+        try:
+            self.assertTrue(V.lancer_traqueur(d))
+        finally:
+            subprocess.Popen = vrai; del os.environ["_PYJ_APPLICATION_HOME_DIR"]
+        self.assertFalse([c for c in vus[0]["env"] if c.startswith(("_PYI_", "_PYJ_"))]); self.assertIn("PATH", {c.upper() for c in vus[0]["env"]})
+
+
 class TestSource(unittest.TestCase):
     def test_traqueur(self):
         self.assertGreaterEqual(int(re.search(r"^VERSION_ACTUELLE = (\d+)", SOURCE, re.M).group(1)), 38)

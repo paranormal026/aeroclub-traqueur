@@ -216,7 +216,8 @@ def lancer_traqueur(dossier=None):
     exe = os.path.join(dossier or dossier_programme(), "traqueur.exe")
     if not os.path.isfile(exe):
         return False
-    subprocess.Popen([exe], cwd=os.path.dirname(exe), creationflags=0x00000010)   # CREATE_NEW_CONSOLE : la fenetre habituelle
+    import acm_robustesse as R   # v38 : sans les variables du lanceur PyInstaller, sinon le traqueur refuse de demarrer
+    subprocess.Popen([exe], cwd=os.path.dirname(exe), env=R.environnement_propre(os.environ, R.dossier_decompression()), creationflags=0x00000010)   # CREATE_NEW_CONSOLE : la fenetre habituelle
     return True
 
 
