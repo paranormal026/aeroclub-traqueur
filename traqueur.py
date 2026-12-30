@@ -62,7 +62,7 @@ BASE_URL = "https://aeroclubmanager.fr/msfs"
 # Tests automatiques uniquement (GitHub Actions) : faux site local sur 127.0.0.1, jamais une autre adresse
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("ACM_TRAQUEUR_URL_TEST", "")):
     BASE_URL = os.environ["ACM_TRAQUEUR_URL_TEST"]
-VERSION_ACTUELLE = 38
+VERSION_ACTUELLE = 39
 DOSSIER_TRAQUEUR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(DOSSIER_TRAQUEUR, 'config.json')
 PAGE_INSTALLATION = "https://aeroclubmanager.fr/msfs/installer.php"
@@ -1169,7 +1169,7 @@ def programmes_sol_en_cours(noms=None):
 # v24 : (24/10) la mise a jour des services au sol n'etait jamais installee, simulateur ferme, tant que la fenetre des
 # commandes de tir (AcmCommandes.exe) restait ouverte. Simulateur ferme, NOS programmes du dossier services_sol sont
 # fermes proprement (WM_CLOSE / taskkill sans /F, puis /F apres 5 s), uniquement par PID, jamais par nom d'image.
-PROGRAMMES_SOL_ACM = ("acmcommandes.exe", "acmpilotage.exe", "acmsol.exe", "acmsaut.exe", "acmpanneaux.exe")   # v30 : panneaux
+PROGRAMMES_SOL_ACM = ("acmcommandes.exe", "acmpilotage.exe", "acmsol.exe", "acmsaut.exe", "acmpanneaux.exe", "acmavion.exe")   # v30 : panneaux
 FICHIER_MAJ_SOL = "maj_sol_en_attente.txt"   # lu par AcmCommandes.exe au demarrage (version prete, pas encore installee)
 
 
@@ -2035,6 +2035,18 @@ try:
 except Exception:
     pass
 lanceur_panneaux = acm_panneaux.LanceurPanneaux(DOSSIER_SOL, charger_config, journal)
+# v39 (30/12/2026) : « Je retrouve mon avion comme je l'ai laissé » et « Refaire mon approche » (AcmAvion.exe, services au sol)
+import acm_etat_avion
+import acm_approche
+
+
+def _envoyer_entrainement(corps):
+    r = requests.post(f"{BASE_URL}/api_entrainement.php", json=dict(corps, api_token=API_TOKEN), timeout=5)
+    return r.json() if r.ok else {}
+
+
+etat_avion = acm_etat_avion.EtatAvion(DOSSIER_TRAQUEUR, DOSSIER_SOL, journal)
+entrainement = acm_approche.Entrainement(DOSSIER_TRAQUEUR, DOSSIER_SOL, _envoyer_entrainement, journal)
 
 try:
     while True:
@@ -2151,6 +2163,29 @@ try:
                 except Exception:
                     pass
 
+            # v39 : « Refaire mon approche » : pendant l'entraînement la boucle s'arrête ici. Le site ne reçoit ni télémétrie (heures,
+            # usure, pannes, missions), ni atterrissage, ni accident ; les compteurs repartent de la position du moment.
+            contexte = None
+            try:
+                cap_v39 = extra.get('heading_rad')
+                contexte = {"t": time.time(), "lat": lat, "lon": lon, "alt": alt, "agl": agl, "au_sol": sim_on_ground == 1, "ias": speed, "vs": vertical_speed,
+                            "cap": (math.degrees(cap_v39) + 360) % 360 if cap_v39 is not None else None, "gs": float(extra.get('ground_speed', speed) or 0),
+                            "moteur": engine_on != 0, "titre": titre_avion, "examen": exam_status.get('exam_active') == 1,
+                            "fictif": paquet_incomplet or position_fantome(lat, lon, sim_on_ground == 1, speed, extra.get('ground_speed'), engine_on != 0, agl, cap_v39)}
+                contexte["brut"] = dict(extra, latitude=lat, longitude=lon, altitude=alt, agl=agl, speed=speed, vertical_speed=vertical_speed, g_force=g_force,
+                                        fuel_percent=fuel_percent, on_ground=sim_on_ground, engine_on=engine_on, aircraft_model=titre_avion)
+                if entrainement.tour(contexte, accident.vu if entrainement.actif else False):
+                    etat_avion.voler(contexte)
+                    accident.vu = False
+                    etat_precedent_sol, derniere_vitesse_verticale, derniere_agl = sim_on_ground, 0.0, agl
+                    if not contexte["fictif"]:
+                        derniere_pos = (lat, lon)
+                    compteur_distance.dernier = None
+                    time.sleep(1)
+                    continue
+            except Exception as e:
+                journal(f"⚠️ Entraînement : {e}")
+
             # =========================================================
             # ⚖️ LE JUGE DE PAIX : DÉTECTION DU TOUCHDOWN
             # =========================================================
@@ -2239,9 +2274,20 @@ try:
                 except Exception:
                     pass
 
+            status_data.update(etat_avion.telemetrie()); status_data.update(entrainement.telemetrie())   # v39
             reponse_serveur = None if paquet_incomplet else envoyer_telemetrie_live(status_data)
             pannes_reelles.appliquer(sim, (reponse_serveur or {}).get('pannes'))
             acm_annonce.afficher_annonce((reponse_serveur or {}).get('annonce'))   # v28 : une fois par etape, jamais bloquant
+            # v39 : état de l'avion rangé (noté, puis remis au chargement suivant) ; demande « Refaire mon approche »
+            if contexte and (reponse_serveur or contexte["fictif"]):
+                r39 = reponse_serveur or {}
+                contexte["occupe"] = bool((r39.get('carburant') or {}).get('regler')) or contexte["examen"]
+                etat_avion.maj(contexte, r39.get('etat_avion'))
+                try:
+                    entrainement.consigne(r39.get('entrainement'), contexte,
+                                          lambda: {n.replace('_', ' '): round(q, 3) for n, q, _ in carburant_missions.reservoirs(aq.get)})
+                except Exception as e:
+                    journal(f"⚠️ Entraînement : {e}")
             # v20 : carburant des missions (jamais sur un paquet incomplet ou une position fictive)
             if reponse_serveur and not position_fictive:
                 try:

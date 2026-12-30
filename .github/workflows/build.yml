@@ -86,6 +86,9 @@ jobs:
       - name: Tests v38 (mise a jour automatique du traqueur - programme ouvert remplace, empreinte, retour a l ancienne version)
         run: python tests/test_v38.py
 
+      - name: Tests v39 (avion retrouve comme laisse ; refaire mon approche - rien envoye au site pendant l entrainement)
+        run: python tests/test_v39.py
+
       - name: Build veilleur
         run: pyinstaller --onefile --noconsole --runtime-tmpdir "%LOCALAPPDATA%\AeroClubManager\runtime" --name acm_veilleur --icon installateur/acm.ico --add-data "voix_veilleur;voix_veilleur" --add-binary "SimConnect.dll;." acm_veilleur.py
 
