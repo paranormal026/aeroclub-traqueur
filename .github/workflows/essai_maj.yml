@@ -1,0 +1,37 @@
+name: Essai de mise a jour 39 vers 40
+
+# Les deux fichiers exacts : la 39 en ligne et la 40 a publier (artefacts des fabrications 52699491265 et 52949128746)
+on:
+  push:
+    branches: [essai-maj-40]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  essai:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: installateur-exe
+          run-id: 52699491265
+          github-token: ${{ github.token }}
+          path: ancien
+      - uses: actions/download-artifact@v4
+        with:
+          name: installateur-exe
+          run-id: 52949128746
+          github-token: ${{ github.token }}
+          path: nouveau
+      - name: Empreintes
+        shell: bash
+        run: sha256sum ancien/dist/traqueur.exe nouveau/dist/traqueur.exe
+      - name: Vraie mise a jour
+        run: python tests/maj_reelle_v40.py ancien/dist/traqueur.exe nouveau/dist/traqueur.exe
