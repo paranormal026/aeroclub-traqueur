@@ -421,6 +421,13 @@ def main():
     if os.environ.get("ACM_VEILLEUR_TEST_RAPIDE") == "1":   # tests GitHub Actions uniquement : delais courts
         PERIODE_S, PRET_AU_PLUS_TOT_S, PRET_AU_PLUS_TARD_S = 1, 2, 4
         DELAI_EXE_XML_INSCRIT_S, DELAI_EXE_XML_ABSENT_S, ATTENTE_DEMARRAGE_S = 4, 1, 30
+    # v40 : ouvert par le simulateur (ou par ce qu'il a lance), le veilleur en ferait partie et l'empecherait de se rouvrir : il s'arrete
+    # tout de suite. Un traqueur tourne deja dans ce cas, et Windows ouvrira le veilleur a la prochaine session.
+    import acm_sortie
+    raison = acm_sortie.dans_le_simulateur()
+    if raison:
+        journal_fichier(f"Veilleur arrêté aussitôt pour ne pas retenir le simulateur ({raison}).")
+        return 0
     if not prendre_verrou(MUTEX_VEILLEUR):
         return 0
     journal_fichier("Veilleur démarré.")

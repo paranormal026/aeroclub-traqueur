@@ -89,6 +89,9 @@ jobs:
       - name: Tests v39 (avion retrouve comme laisse ; refaire mon approche - rien envoye au site pendant l entrainement)
         run: python tests/test_v39.py
 
+      - name: Tests v40 (le traqueur et le veilleur ne retiennent plus le simulateur - parente, paquet Store, sortie par l explorateur)
+        run: python tests/test_v40.py
+
       - name: Build veilleur
         run: pyinstaller --onefile --noconsole --runtime-tmpdir "%LOCALAPPDATA%\AeroClubManager\runtime" --name acm_veilleur --icon installateur/acm.ico --add-data "voix_veilleur;voix_veilleur" --add-binary "SimConnect.dll;." acm_veilleur.py
 
@@ -104,6 +107,9 @@ jobs:
 
       - name: v38 - vraie mise a jour avec le vrai traqueur.exe (faux site local, dossier avec accent)
         run: python tests/maj_reelle_v38.py dist/traqueur.exe
+
+      - name: v40 - le vrai traqueur.exe ouvert par un faux simulateur ne le retient pas
+        run: python tests/sortie_reelle_v40.py dist/traqueur.exe
 
       - uses: actions/upload-artifact@v4
         with:

@@ -62,7 +62,7 @@ BASE_URL = "https://aeroclubmanager.fr/msfs"
 # Tests automatiques uniquement (GitHub Actions) : faux site local sur 127.0.0.1, jamais une autre adresse
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("ACM_TRAQUEUR_URL_TEST", "")):
     BASE_URL = os.environ["ACM_TRAQUEUR_URL_TEST"]
-VERSION_ACTUELLE = 39
+VERSION_ACTUELLE = 40
 DOSSIER_TRAQUEUR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(DOSSIER_TRAQUEUR, 'config.json')
 PAGE_INSTALLATION = "https://aeroclubmanager.fr/msfs/installer.php"
@@ -155,6 +155,33 @@ if '--commandes' in sys.argv[1:]:
     except Exception as _e:
         print(f"⚠️ Commandes de tir : {_e}")
     sys.exit()
+
+
+# v40 : lance par le simulateur, le traqueur s'ouvre dans sa propre fenetre, hors du simulateur, sinon Windows (Store) et Steam
+# croient le jeu encore ouvert et refusent de le relancer (acm_sortie.py). Avant le verrou : c'est le nouveau traqueur qui le prend.
+import acm_sortie
+
+DANS_LE_SIMULATEUR = False
+
+
+def sortir_du_simulateur():
+    global DANS_LE_SIMULATEUR
+    if not getattr(sys, 'frozen', False):
+        return
+    import acm_veilleur as _v
+    bilan = acm_sortie.sortir(os.path.abspath(sys.executable), lambda: _v.verrou_existe(_v.MUTEX_TRAQUEUR),
+                              relance=acm_robustesse.est_relance(sys.argv))
+    if bilan == "sorti":
+        sys.exit(0)
+    DANS_LE_SIMULATEUR = bilan == "reste"
+    if DANS_LE_SIMULATEUR:
+        print("ℹ️ Après votre vol, fermez cette fenêtre avant de relancer le simulateur, sinon il se croira encore ouvert.")
+
+
+try:
+    sortir_du_simulateur()
+except Exception as _e:
+    print(f"⚠️ Ouverture séparée du simulateur : {_e}")
 
 
 def une_seule_instance():
@@ -510,6 +537,8 @@ def installer_veilleur():
         journal("🔔 Veilleur AeroClubManager installé : si vous ouvrez MSFS sans le traqueur, il le lancera pour vous.")
     if acm_veilleur.inscrire_demarrage_windows(cible):
         journal("🔔 Veilleur inscrit au démarrage de Windows.")
+    if DANS_LE_SIMULATEUR:
+        return   # v40 : ouvert d'ici, il ferait partie du simulateur et l'empecherait de se rouvrir ; Windows l'ouvrira a la prochaine session
     if not acm_veilleur.verrou_existe(acm_veilleur.MUTEX_VEILLEUR):
         import subprocess
         subprocess.Popen([cible], cwd=DOSSIER_TRAQUEUR, creationflags=0x00000008 | 0x08000000, close_fds=True,
