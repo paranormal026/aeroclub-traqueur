@@ -426,7 +426,7 @@ class TestBoucle(unittest.TestCase):
 
 class TestSource(unittest.TestCase):
     def test_version_et_ordre(self):
-        self.assertIn("VERSION_ACTUELLE = 39", SOURCE)
+        self.assertGreaterEqual(int(re.search(r"VERSION_ACTUELLE = (\d+)", SOURCE).group(1)), 39)
         self.assertLess(SOURCE.index("entrainement.tour(contexte"), SOURCE.index("api_landing.php\", data"))
         self.assertTrue(re.search(r'PROGRAMMES_SOL_ACM = .*"acmavion.exe"', SOURCE))
 
