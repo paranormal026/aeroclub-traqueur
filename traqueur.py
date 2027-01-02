@@ -62,7 +62,7 @@ BASE_URL = "https://aeroclubmanager.fr/msfs"
 # Tests automatiques uniquement (GitHub Actions) : faux site local sur 127.0.0.1, jamais une autre adresse
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("ACM_TRAQUEUR_URL_TEST", "")):
     BASE_URL = os.environ["ACM_TRAQUEUR_URL_TEST"]
-VERSION_ACTUELLE = 40
+VERSION_ACTUELLE = 41
 DOSSIER_TRAQUEUR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(DOSSIER_TRAQUEUR, 'config.json')
 PAGE_INSTALLATION = "https://aeroclubmanager.fr/msfs/installer.php"
@@ -595,13 +595,18 @@ def regenerer_layout(racine):
         json.dump({"content": contenu}, f, indent=2)
 
 
+_MSFS_VU = {"ouvert": False}   # v41 : derniere reponse sure
+
+
 def msfs_ouvert():
+    """v41 : instantane de Windows (quelques millisecondes) au lieu de tasklist, qui pouvait bloquer la boucle sans limite ;
+    tasklist (10 s au plus) en secours. Windows ne repond pas : derniere reponse connue (jamais « ferme » en plein vol)."""
     try:
-        import subprocess
-        sortie = subprocess.run(["tasklist", "/FI", "IMAGENAME eq FlightSimulator2024.exe"], capture_output=True, text=True, creationflags=0x08000000).stdout
-        return "FlightSimulator2024" in sortie
+        import acm_panneaux
+        _MSFS_VU["ouvert"] = bool(acm_panneaux.processus_en_cours().get("flightsimulator2024.exe"))
     except Exception:
-        return False
+        pass
+    return _MSFS_VU["ouvert"]
 
 
 # v21 : aucun paquet de Community (tablette, effets, personnages, avions) ni programme des services au sol n'est remplace
@@ -727,7 +732,7 @@ def pids_simulateur():
     try:
         import subprocess
         sortie = subprocess.run(["tasklist", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq FlightSimulator2024.exe"],
-                                capture_output=True, text=True, creationflags=0x08000000).stdout
+                                capture_output=True, text=True, creationflags=0x08000000, timeout=15).stdout   # v41
     except Exception:
         return []
     pids = []
@@ -1184,7 +1189,7 @@ def programmes_sol_en_cours(noms=None):
         pass
     try:
         import subprocess
-        sortie = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, creationflags=0x08000000).stdout
+        sortie = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, creationflags=0x08000000, timeout=15).stdout   # v41
     except Exception:
         return []
     en_cours = set()
@@ -1247,7 +1252,7 @@ def _lire_tasklist(*filtre):
     import csv
     import subprocess
     sortie = subprocess.run(["tasklist", *filtre, "/FO", "CSV", "/NH"], capture_output=True, text=True,
-                            creationflags=0x08000000).stdout or ""
+                            creationflags=0x08000000, timeout=15).stdout or ""   # v41 : limite de temps
     return [l for l in csv.reader(sortie.splitlines()) if len(l) >= 2]
 
 
@@ -1317,7 +1322,7 @@ def _taskkill(pid, force=False):
     import subprocess
     try:
         r = subprocess.run(["taskkill", "/PID", str(int(pid))] + (["/F"] if force else []), capture_output=True, text=True,
-                           creationflags=0x08000000)
+                           creationflags=0x08000000, timeout=15)   # v41 : limite de temps
         return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()
     except Exception as e:
         return -1, str(e)
@@ -2064,6 +2069,10 @@ try:
 except Exception:
     pass
 lanceur_panneaux = acm_panneaux.LanceurPanneaux(DOSSIER_SOL, charger_config, journal)
+# v41 (02/01/2027) : les panneaux sont verifies dans un fil a part (ils ont retenu la boucle trois minutes, decollage et atterrissage
+# perdus) ; le temoin ecrit au journal le nom de l'etape si la boucle attend plus de 20 s
+panneaux_a_part = acm_panneaux.PanneauxAPart(lanceur_panneaux)
+temoin = acm_robustesse.TemoinBoucle(journal=journal)
 # v39 (30/12/2026) : « Je retrouve mon avion comme je l'ai laissé » et « Refaire mon approche » (AcmAvion.exe, services au sol)
 import acm_etat_avion
 import acm_approche
@@ -2080,6 +2089,7 @@ entrainement = acm_approche.Entrainement(DOSSIER_TRAQUEUR, DOSSIER_SOL, _envoyer
 try:
     while True:
         try:
+            temoin.etape("vérifications et mises à jour")   # v41
             # v25 : fichiers indispensables effaces (nettoyage de TEMP...) -> message et redemarrage ; verifie toutes les 15 s
             SURVEILLANCE.verifier()
             # v23 : touche C dans cette fenetre -> commandes de tir (touches et boutons de manette)
@@ -2093,9 +2103,11 @@ try:
 
             # Le statut d'examen n'est rafraîchi que toutes les 10s (pas besoin de plus, évite de spammer le serveur)
             if time.time() - dernier_check_exam >= 10:
+                temoin.etape("site : examen en cours")
                 exam_status = get_exam_status()
                 dernier_check_exam = time.time()
 
+            temoin.etape("simulateur : position de l'avion")
             # Nom de l'appareil (aircraft.cfg) : permet a la tablette EFB de choisir la bonne checklist
             if time.time() - dernier_check_titre >= 10:
                 dernier_check_titre = time.time()
@@ -2140,14 +2152,17 @@ try:
                 print("⚠️ Connexion à MSFS perdue ou non prête. Nouvelle tentative...")
                 effets_mission.reinitialiser()
                 pilotage.reinitialiser()
+                panneaux_a_part.pause(); temoin.etape(None)   # v41 : attente normale du simulateur
                 sim, aq = connecter_simconnect()
                 continue
 
             # v30 : panneaux USB branches -> AeroClubManager Panneaux (verifie toutes les 5 s, une ligne au journal par changement)
+            # v41 : dans un fil a part ; ici on signale seulement que le simulateur repond
             try:
-                lanceur_panneaux.maj()
+                panneaux_a_part.vu()
             except Exception:
                 pass
+            temoin.etape("simulateur : données de vol")
 
             # Donnees des missions speciales : ecopage (sur l'eau), largage (chute de masse), vent pour la precision
             extra = {}
@@ -2177,6 +2192,7 @@ try:
 
             # Feux et fumigenes de la mission en cours (pas de lat/lon valide dans les menus du jeu)
             if abs(lat) > 0.01 and not paquet_incomplet:
+                temoin.etape("site : effets, objets et services de la mission")
                 try:
                     effets_mission.mettre_a_jour()
                 except Exception:
@@ -2195,6 +2211,7 @@ try:
             # v39 : « Refaire mon approche » : pendant l'entraînement la boucle s'arrête ici. Le site ne reçoit ni télémétrie (heures,
             # usure, pannes, missions), ni atterrissage, ni accident ; les compteurs repartent de la position du moment.
             contexte = None
+            temoin.etape("entraînement et atterrissage")
             try:
                 cap_v39 = extra.get('heading_rad')
                 contexte = {"t": time.time(), "lat": lat, "lon": lon, "alt": alt, "agl": agl, "au_sol": sim_on_ground == 1, "ias": speed, "vs": vertical_speed,
@@ -2304,7 +2321,9 @@ try:
                     pass
 
             status_data.update(etat_avion.telemetrie()); status_data.update(entrainement.telemetrie())   # v39
+            temoin.etape("site : envoi de la position")
             reponse_serveur = None if paquet_incomplet else envoyer_telemetrie_live(status_data)
+            temoin.etape("réponse du site")
             pannes_reelles.appliquer(sim, (reponse_serveur or {}).get('pannes'))
             acm_annonce.afficher_annonce((reponse_serveur or {}).get('annonce'))   # v28 : une fois par etape, jamais bloquant
             # v39 : état de l'avion rangé (noté, puis remis au chargement suivant) ; demande « Refaire mon approche »
@@ -2346,6 +2365,7 @@ try:
         except Exception:
             pass
 
+        temoin.etape(None)
         time.sleep(1)  # 1 seconde pour une bonne précision du touchdown
 
 except KeyboardInterrupt:

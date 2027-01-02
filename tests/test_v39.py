@@ -306,7 +306,8 @@ def boucle(m, site, exe, dossier):
     ns = {"__name__": "essai", "time": horloge, "math": math, "os": os, "json": json, "sys": types.SimpleNamespace(argv=[os.path.join(dossier, "traqueur.py")]), "requests": site, "BASE_URL": "x", "API_TOKEN": "secret",
           "print": lambda *a, **k: None, "journal": m.dits.append, "SURVEILLANCE": rien, "touche_console_commandes": lambda: None, "MAJ_EN_ATTENTE": [], "get_exam_status": lambda: {"exam_active": 0, "vac_points": {}},
           "exam_status": {"exam_active": 0, "vac_points": {}}, "dernier_check_exam": m.t, "dernier_check_titre": 0.0, "titre_avion": "", "aq": Aq(), "sim": None, "carburant_missions": acm_carburant.Carburant(dossier, lambda *_: None, lambda: m.t),
-          "etat_precedent_sol": 1, "derniere_vitesse_verticale": 0.0, "derniere_agl": 0.0, "derniere_pos": None, "effets_mission": rien, "pilotage": rien, "services_sol": rien, "lanceur_panneaux": rien, "plan_simulateur": rien,
+          "etat_precedent_sol": 1, "derniere_vitesse_verticale": 0.0, "derniere_agl": 0.0, "derniere_pos": None, "effets_mission": rien, "pilotage": rien, "services_sol": rien, "lanceur_panneaux": rien, "panneaux_a_part": types.SimpleNamespace(vu=lambda: None, pause=lambda: None), "temoin": types.SimpleNamespace(etape=lambda n: None),   # v41
+          "plan_simulateur": rien,
           "pannes_reelles": rien, "acm_annonce": rien, "lire_fdm": lambda aq, sim, extra: extra.update(zulu_s=m.t % 86400), "points_valides": set(), "total_distance_nm": 0.0, "DOSSIER_SOL": os.path.join(dossier, "absent"), "accident": Accident()}
     ns["etat_avion"] = E.EtatAvion(dossier, dossier, m.dits.append, lambda: m.t, exe)
     ns["entrainement"] = P.Entrainement(dossier, dossier, lambda c: site.post("x/api_entrainement.php", json=dict(c, api_token="secret")).json(), m.dits.append, lambda: m.t, exe)

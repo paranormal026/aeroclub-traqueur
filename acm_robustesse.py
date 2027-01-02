@@ -469,6 +469,50 @@ class Surveillance:
                 pass
 
 
+class TemoinBoucle:
+    """v41 : dit dans le journal quelle etape retient la boucle principale. La boucle note le nom de l'etape qu'elle commence
+    (etape(nom), None pour une attente normale) ; un fil a part regarde, et n'attend jamais la boucle ni ne l'arrete.
+    Au-dela de « limite » secondes sur la meme etape : une ligne au journal, puis une autre quand la boucle repart."""
+
+    def __init__(self, journal=print, limite=20.0, pas=1.0, horloge=time.monotonic):
+        self.journal, self.limite, self.pas, self.horloge = journal, limite, pas, horloge
+        self.cours = (None, 0.0)       # (etape, depuis quand) : remplace d'un seul coup, lu par l'autre fil
+        self.signale = None            # etape deja signalee (le meme couple), pour ne l'ecrire qu'une fois
+        self.fil = None
+
+    def etape(self, nom):
+        self.cours = (nom, self.horloge())
+        if self.fil is None:
+            import threading
+            try:
+                self.fil = threading.Thread(target=self._tourner, name="temoin", daemon=True)
+                self.fil.start()
+            except Exception:
+                self.fil = None
+
+    def regarder(self):
+        """Un coup d'oeil. Renvoie le texte ecrit au journal, None le reste du temps."""
+        cours, t = self.cours, self.horloge()
+        texte = None
+        if self.signale is not None and cours is not self.signale:
+            texte = f"✅ Traqueur reparti après {int(cours[1] - self.signale[1])} s d'attente (étape : {self.signale[0]})."
+            self.signale = None
+        elif self.signale is None and cours[0] is not None and t - cours[1] >= self.limite:
+            texte = f"⏳ Traqueur en attente depuis {int(t - cours[1])} s (étape : {cours[0]})."
+            self.signale = cours
+        if texte:
+            self.journal(texte)
+        return texte
+
+    def _tourner(self):
+        while True:
+            time.sleep(self.pas)
+            try:
+                self.regarder()
+            except Exception:
+                pass
+
+
 def _quitter():
     for flux in (sys.stdout, sys.stderr):
         try:

@@ -246,7 +246,7 @@ class TestTraqueur(unittest.TestCase):
         self.assertIn("import acm_panneaux", self.src)
         self.assertIn("acm_panneaux.LanceurPanneaux(DOSSIER_SOL, charger_config, journal)", self.src)
         boucle = self.src.split("try:\n    while True:", 1)[1]
-        i_maj = boucle.index("lanceur_panneaux.maj()")
+        i_maj = boucle.index("panneaux_a_part.vu()")   # v41 : verifies dans un fil a part
         self.assertLess(boucle.index("sim, aq = connecter_simconnect()"), i_maj)   # seulement simulateur connecte
         self.assertLess(i_maj, boucle.index("LE JUGE DE PAIX"))
         self.assertIn('"acmpanneaux.exe"', re.search(r"PROGRAMMES_SOL_ACM = \(.*?\)", self.src).group(0))

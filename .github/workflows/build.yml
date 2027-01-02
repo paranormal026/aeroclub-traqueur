@@ -92,6 +92,9 @@ jobs:
       - name: Tests v40 (le traqueur et le veilleur ne retiennent plus le simulateur - parente, paquet Store, sortie par l explorateur)
         run: python tests/test_v40.py
 
+      - name: Tests v41 (panneaux a part, aucune attente sans limite)
+        run: python tests/test_v41.py
+
       - name: Build veilleur
         run: pyinstaller --onefile --noconsole --runtime-tmpdir "%LOCALAPPDATA%\AeroClubManager\runtime" --name acm_veilleur --icon installateur/acm.ico --add-data "voix_veilleur;voix_veilleur" --add-binary "SimConnect.dll;." acm_veilleur.py
 

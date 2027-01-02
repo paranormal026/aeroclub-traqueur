@@ -14,9 +14,15 @@ Arrete pendant la session du simulateur (quitte par le pilote depuis son icone) 
 demarrage du simulateur (autre numero de processus du simulateur).
 Journal : une ligne a chaque changement de situation seulement, jamais a chaque verification.
 Logique testable sans Windows (fonctions injectees) : tests/test_v30.py.
+
+v41 (02/01/2027) : la verification se fait dans un fil a part (PanneauxAPart) et ne retient plus JAMAIS la boucle qui parle au
+site. Le 02/01 a 19 h 45, « tasklist », lance ici toutes les 5 s sans limite de temps, n'a rendu la main que trois minutes plus
+tard : ni position, ni decollage, ni atterrissage, ni voix pendant ce temps. Les programmes ouverts sont lus maintenant dans un
+instantane de Windows (quelques millisecondes) ; tasklist ne sert plus que de secours, avec 10 s au plus.
 """
 import csv
 import os
+import threading
 import time
 
 VID = "06A3"
@@ -102,11 +108,19 @@ def verrou_present(nom=VERROU):
 
 
 def processus_en_cours():
-    """{nom en minuscules: [PID, ...]} de tous les processus (tasklist, sans fenetre)."""
+    """{nom en minuscules: [PID, ...]} de tous les processus. v41 : instantane de Windows ; tasklist (10 s au plus) en secours."""
+    procs = {}
+    try:
+        import acm_sortie
+        for pid, (nom, _parent) in acm_sortie.table_processus().items():
+            procs.setdefault(nom, []).append(pid)
+    except Exception:
+        procs = {}
+    if procs:
+        return procs
     import subprocess
     sortie = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, errors="replace",
-                            creationflags=0x08000000).stdout or ""
-    procs = {}
+                            creationflags=0x08000000, timeout=10).stdout or ""
     for l in csv.reader(sortie.splitlines()):
         if len(l) >= 2:
             try:
@@ -223,3 +237,49 @@ class LanceurPanneaux:
             return self.processus() or {}
         except Exception:
             return {}
+
+    def simulateur_ouvert(self):
+        return self._pid_simulateur(self._procs()) is not None
+
+
+class PanneauxAPart:
+    """v41 : fait tourner LanceurPanneaux.maj() dans son propre fil. La boucle principale appelle seulement vu() a chaque tour
+    (« je suis connecte au simulateur ») et pause() quand la liaison est perdue : deux notes en memoire, aucune attente.
+    Le fil ne verifie les panneaux que si la boucle a donne signe de vie depuis moins de « silence » secondes et si le simulateur
+    est vraiment ouvert : rien n'est lance apres sa fermeture. S'il reste bloque, la boucle continue et n'en sait rien."""
+
+    def __init__(self, lanceur, pas=2.5, silence=60.0, horloge=time.monotonic):
+        self.lanceur, self.pas, self.silence, self.horloge = lanceur, pas, silence, horloge
+        self.dernier_signe = None
+        self.fil = None
+        self.fin = threading.Event()
+
+    def vu(self):
+        self.dernier_signe = self.horloge()
+        if self.fil is None or not self.fil.is_alive():
+            try:
+                self.fil = threading.Thread(target=self._tourner, name="panneaux", daemon=True)
+                self.fil.start()
+            except Exception:
+                self.fil = None     # nouvel essai au tour suivant
+
+    def pause(self):
+        self.dernier_signe = None
+
+    def arreter(self):
+        self.fin.set()
+
+    def verifier(self):
+        """Une verification, si c'est le moment. Renvoie l'etat du lanceur, None si rien n'a ete fait."""
+        signe = self.dernier_signe
+        if signe is None or self.horloge() - signe > self.silence or not self.lanceur.simulateur_ouvert():
+            return None
+        return self.lanceur.maj()
+
+    def _tourner(self):
+        while not self.fin.is_set():
+            try:
+                self.verifier()
+            except Exception:
+                pass
+            self.fin.wait(self.pas)
